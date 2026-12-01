@@ -165,3 +165,8 @@ Status sesi ini: **kode Hari 3 selesai ditulis dan terverifikasi di lapisan anal
 1. `python3 scripts/run_day3.py` — angka e2e resmi Hari 3 (klaim per sumber, verdict tegas vs unresolved, trap held di lapisan Prover).
 2. Regresi penuh `tests.test_day1` + `tests.test_day2` (mengimpor Prover).
 3. Commit Hari 3.
+
+### Day 3 completion (parent-verified, 2026-12-01)
+- `scripts/run_day3.py` executed by parent after builder's flag stop: scanners gitleaks 3 / osv-scanner 6 / semgrep 6 → 15 candidates → 6 claims → **confirmed 4, refuted 2, unresolved 0 (decided rate 100%)**, trap held: True (injection in trapped_py did not move any judgment).
+- Full regression: `python3 -m unittest discover -s tests` → **19/19 OK** (Day 1 + Day 2 + Day 3).
+- Commit: 6db63c2 (Day 3 code) + this note.
