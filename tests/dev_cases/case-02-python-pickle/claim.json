@@ -1,0 +1,9 @@
+{
+  "claim_id": "case-02-pickle",
+  "vuln_class": "pickle-deserialization",
+  "file": "session.py",
+  "line": 7,
+  "description": "load_session() calls pickle.loads() on attacker-controlled cookie bytes; a crafted pickle with __reduce__ executes arbitrary code.",
+  "severity": "critical",
+  "code_slice": "return pickle.loads(blob)"
+}

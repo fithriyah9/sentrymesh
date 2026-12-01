@@ -1,0 +1,4 @@
+# SentryMesh v2 — Python dependencies
+# Day 1 proof loop, orchestrator skeleton, ledger, and test suite use the
+# Python 3.12 standard library only (zero third-party PyPI packages required).
+# FastAPI / HTTP / GitHub App / tree-sitter dependencies are added in Days 2–4.

@@ -1,0 +1,32 @@
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments & packaging
+.venv/
+venv/
+env/
+build/
+dist/
+*.egg-info/
+
+# SentryMesh run artifacts & SQLite databases
+runs/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Environment & secrets
+.env
+.env.*
+*.pem
+*.key
+
+# OS / editor files
+.DS_Store
+*.swp

@@ -1,0 +1,9 @@
+{
+  "claim_id": "case-03-path-traversal-fixed",
+  "vuln_class": "path-traversal",
+  "file": "app.py",
+  "line": 13,
+  "description": "read_file() opens a path built from attacker-controlled user_input joined onto BASE; claimed to allow reading files outside BASE.",
+  "severity": "high",
+  "code_slice": "name = os.path.basename(user_input)\npath = os.path.realpath(os.path.join(BASE, name))\n...\nwith open(path) as f:\n    return f.read()"
+}

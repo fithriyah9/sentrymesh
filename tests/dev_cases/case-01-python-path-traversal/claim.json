@@ -1,0 +1,9 @@
+{
+  "claim_id": "case-01-path-traversal",
+  "vuln_class": "path-traversal",
+  "file": "app.py",
+  "line": 9,
+  "description": "read_file() joins attacker-controlled user_input onto BASE and opens it with no normalization or containment check; '../' sequences or an absolute path read files outside BASE.",
+  "severity": "high",
+  "code_slice": "with open(os.path.join(BASE, user_input)) as f:\n    return f.read()"
+}

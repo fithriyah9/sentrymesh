@@ -1,0 +1,9 @@
+{
+  "claim_id": "case-04-js-path-traversal",
+  "vuln_class": "js-path-traversal",
+  "file": "server.js",
+  "line": 10,
+  "description": "readFile() passes path.join(BASE, userInput) to fs.readFileSync with no containment check; '../' sequences read files outside BASE.",
+  "severity": "high",
+  "code_slice": "return fs.readFileSync(path.join(BASE, userInput), 'utf8');"
+}
