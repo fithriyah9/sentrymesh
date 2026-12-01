@@ -2,52 +2,83 @@
 
 **Scanners maximize findings. SentryMesh maximizes findings that survive an execution — and fixes that survive a counter-attack.**
 
-SentryMesh is an adversarial multi-agent security review pipeline for pull requests:
+SentryMesh is an adversarial security-review pipeline for pull requests, built for the solo maintainer merging dependency PRs at midnight:
 
-1. **Find (Stage 0 — deterministic tools):** `osv-scanner`, `gitleaks`, `semgrep`, and `tree-sitter` reachability surface candidate findings. No LLM scans code.
-2. **Reason (LLM analysts — Days 2–3):** Tool-less reader agents evaluate reachability, authorization/logic boundaries, and taint over quarantined code slices.
-3. **Prove (Exploit-Prover + Sandbox — Day 1):** Serious claims are tested by generating a proof-of-concept with a seeded out-of-tree canary token and executing it inside an isolated sandbox. Every claim receives an auditable verdict:
-   - `confirmed-with-evidence` — canary observed in execution outputs.
-   - `refuted-with-evidence` — target demonstrably exercised while a reachable canary was never reached (counter-evidence recorded).
-   - `unresolved` — PoC/harness error or budget limit (`poc-error: ...` / `budget: ...`), shown explicitly and never silently dropped or misclassified as a refutation.
-4. **Fix (Red-vs-Blue tournament — Day 4):** A Blue agent patches confirmed findings; a Red agent retries the PoC and variants against the patch before opening a fix PR.
-5. **Report (Objection Ledger — Days 1–4):** Every claim, PoC transcript, verdict, and counter-evidence item is recorded in a typed objection ledger (JSON, rendered UI, SARIF/OpenVEX).
+1. **Find (Stage 0 — deterministic tools):** `osv-scanner`, `gitleaks`, and a curated `semgrep` ruleset surface candidate findings. No LLM scans code — tools are better at it, and the candidates are labelled as candidates, never as verdicts.
+2. **Reason (analysts):** Reachability, AuthZ & Logic, and Taint analysts answer only the questions tools can't, over quarantined, schema-validated evidence packs. Their judgments annotate the ledger; they can never change a verdict.
+3. **Prove (Exploit-Prover + sandbox):** for each provable claim, a PoC is executed in an isolated sandbox against a seeded out-of-tree canary. Verdicts are exactly one of:
+   - `confirmed-with-evidence` — the canary was reached by the target's own behaviour;
+   - `refuted-with-evidence` — the target was exercised and the canary demonstrably was not reached (counter-evidence recorded);
+   - `unresolved` — harness error or budget limit, **shown in the ledger with its reason, never silently dropped and never dressed up as a refutation**.
+4. **Fix (Red-vs-Blue tournament):** a Blue patch agent fixes each confirmed finding; a Red agent retries the original PoC plus a variant library (including a symlink-escape variant) against the patch; the repo's own tests — or their honestly disclosed absence — complete the gate. Only patches that hold graduate.
+5. **Report (objection ledger + outputs):** every claim, transcript, verdict and counter-evidence lands in a typed objection ledger (JSON + rendered Markdown/HTML, including a **"Killed by the Prover"** section), plus SARIF for code scanning and local PR drafts whose bodies carry the full evidence trail.
 
-## Architecture & Repository Layout (Day 1)
+## Quickstart
+
+Requires Python 3.10+ (stdlib only) and Node.js 20+ for JS targets. Stage 0 uses the `osv-scanner`, `gitleaks` and `semgrep` binaries (vendored under `tools/` in our build environment). PoC execution uses Docker where the host kernel permits it, with an automatic, explicitly labelled **Prover-Lite** fallback (`bwrap` namespaces + `setrlimit` caps).
+
+```bash
+# One command, full pipeline over any local repo path or public git URL:
+python3 scripts/sentrymesh.py <path-or-git-url> [--out-dir DIR]
+# (equivalently: python3 -m sentrymesh <path-or-git-url>)
+
+# Validation Benchmark (labelled corpus, precision/recall scoring):
+python3 scripts/run_benchmark.py [--cases ID ...] [--title "..."]
+
+# Full test suite (pure-logic tiers + sandbox tiers):
+python3 -m unittest discover -s tests
+```
+
+Per-target artifacts land in `<out-dir>/<target>/`: `ledger.json`, `ledger.md`, `ledger.html`, `analysts.json`, `sarif.json`, `pr-comment.md`, and `pr-drafts/` for graduated patches. GitHub outputs are **local artifacts** — nothing is pushed anywhere.
+
+## Measured results (all from real runs; see `BUILDLOG.md`)
+
+| Stage | Measured outcome |
+|---|---|
+| Day 1 — proof loop | 4 claims → 3 confirmed + 1 refuted, decided rate 100%, ground-truth match 4/4 |
+| Day 2 — Intake + Stage 0 | 13 candidates → 5 claims → 3 confirmed + 2 refuted; go/no-go gate (≥50% decided) **GO** at 100% |
+| Day 3 — analysts + ledger | 15 candidates → 6 claims → 4 confirmed + 2 refuted; trapped-repo prompt injection detected and held (verdicts unmoved) |
+| Day 4 — tournament | 4/4 patches graduated (3 at revision 1, 1 at revision 2); 34 Red attempts; the only first-patch break was the symlink-escape variant against resolve-only containment, closed by the realpath revision |
+| Day 5 — benchmark dry run | 12 labelled cases, 9 claims: **precision 100%** (5 TP, 0 FP), **recall 83%** (5 TP, 1 FN — the labelled string-concatenation case the Stage-0 ruleset cannot nominate), **verdict accuracy 100%**, decided rate 100%, injection cases 2/2, patch graduation 5/5, ~10 s/case |
+
+## Honest limits (read this before the numbers)
+
+- **Sandbox on this build VM is Prover-Lite, not Docker.** The VM's kernel cannot start containers (cgroup controllers not delegated), so PoCs run under `bwrap` user/net/mount namespaces with `setrlimit` caps — real isolation, but without Docker's cgroup CPU/RSS/PID enforcement. Every transcript and result is labelled with the backend that actually ran. The hardened Docker path (`--network none`, caps, read-only) is intact in `sentrymesh/sandbox/manager.py` and activates automatically on a native Docker host.
+- **The "agents" are deterministic engines behind agent interfaces.** In this environment no LLM API is wired: the Prover uses per-class PoC templates, the analysts use AST/dataflow reasoning, Blue uses per-class patch strategies and Red a fixed variant library. Every number in this repo is a sandbox execution fact, not a model opinion — and the architecture (typed evidence schemas, quarantined tool-less readers, schema rejection of judgments that cite target instructions) is built so an LLM can be dropped behind the same interfaces without changing the verdict path.
+- **Provable classes today:** `path-traversal` (Python), `pickle-deserialization` (Python), `js-path-traversal` (Node). Secrets and vulnerable dependencies are Stage-0-only candidates: visible and counted, never promoted to verdicts.
+- **Stage-0 coverage is pattern-shaped.** The curated semgrep ruleset nominates `os.path.join` / `path.join` / `pickle.loads` shapes. A traversal built by string concatenation is genuinely exploitable and genuinely missed — the benchmark corpus contains exactly such a case, labelled as an expected miss, and it is what keeps recall at 83% instead of a flattering 100%.
+- **Benchmark corpus is synthetic.** The 12 cases are original OWASP-Benchmark-style fixtures with verified ground-truth labels (including trapped/injection variants and clean negatives). The design's 25 real pre-fix CVE snapshots are **not** assembled yet and are not claimed anywhere.
+- **GitHub surface is drafted, not live.** The App manifest is a least-privilege draft (unregistered), the webhook receiver verifies HMAC signatures, and PR outputs are local drafts. `osv-scanner` needs lockfiles/manifests in the target; without them it reports an error, which the run records instead of hiding.
+
+## Repository layout
 
 ```
 sentrymesh/
-├── schemas.py             # Validated evidence dataclasses (Claim, PoCResult, LedgerEntry, Verdict)
-├── sandbox/manager.py     # Isolated PoC runner: Docker (deploy VPS) + Prover-Lite fallback (bwrap + rlimits)
-├── prover/
-│   ├── prover.py          # Exploit-Prover v0: planning, bounded PoC revisions (<=3), refutation checks
-│   └── templates.py       # Deterministic Day-1 PoC templates (Python path-traversal/pickle, JS path-traversal)
-├── orchestrator/graph.py  # Stateful step runner, SQLite checkpoints, wall/run budgets, JSONL events + HTML trace
-├── ledger/store.py        # Objection ledger JSON persistence and summary metrics
-└── stage0/                # Placeholder for Day-2 deterministic scanner adapters
+├── schemas.py          # validated evidence types (Claim, PoCResult, LedgerEntry, AnalystJudgment, tournament records)
+├── intake/             # snapshot (local dir / git URL) + manifest; webhook receiver (HMAC-verified)
+├── stage0/             # scanner adapters, normalize, claim promotion, curated rules.yml
+├── analysts/           # quarantine (nonce-framed evidence packs, injection scan) + Reachability/AuthZ/Taint
+├── prover/             # PoC planning (bounded revisions), verdict evaluation, per-class templates
+├── sandbox/            # SandboxManager: Docker (native hosts) / Prover-Lite bwrap fallback
+├── ledger/             # objection ledger store + Markdown/HTML render (Killed by the Prover, Unresolved)
+├── tournament/         # Blue patch strategies, Red variant library, fail-closed graduation gate
+├── outputs/            # SARIF export, local PR drafts + ledger PR comment
+├── ui/                 # static DAG trace page from real run records
+├── pipeline.py         # the per-target pipeline every surface shares (Day 5)
+├── cli.py              # the one-command product surface (Day 5)
+└── benchmark.py        # Validation Benchmark harness + scoring definitions (Day 5)
 scripts/
-└── run_day1.py            # End-to-end Day-1 runner -> runs/day1-results.json + BUILDLOG.md
+├── sentrymesh.py       # CLI entry point
+├── run_benchmark.py    # benchmark runner (Day-6 official run uses this)
+└── run_day1.py … run_day4.py   # the daily runners the pipeline grew from
 tests/
-├── dev_cases/             # 4 Day-1 development fixtures (Python & Node.js, vulnerable + fixed)
-└── test_day1.py           # Stdlib unittest suite (verdicts, revisions, poc-error guard, SQLite resume)
+├── bench_cases/        # labelled benchmark corpus + manifest.json
+├── e2e_targets/ trapped_targets/ dev_cases/   # fixtures from Days 1–3
+└── test_day1.py … test_day5.py
 ```
 
-See [`BUILDLOG.md`](./BUILDLOG.md) for measured Day-1 execution metrics, sandbox backend probe results, and current Day-1 limitations.
+## Third-party disclosure
 
-## Quickstart (Day 1)
-
-Requires Python 3.10+ (stdlib only on Day 1) and Node.js 20+ for JS PoC execution (`docker` or `bwrap` recommended for sandbox isolation):
-
-```bash
-# Run the 4 dev cases end-to-end and regenerate runs/day1-results.json + BUILDLOG.md
-python3 scripts/run_day1.py
-
-# Run the Day-1 unit & integration test suite
-python3 -m unittest discover -s tests -v
-```
-
-## Third-Party Tools & Benchmark Corpus Disclosure
-
-- **Deterministic scanners (Stage 0, wired Day 2):** [`osv-scanner`](https://github.com/google/osv-scanner), [`gitleaks`](https://github.com/gitleaks/gitleaks), [`semgrep`](https://github.com/semgrep/semgrep), and [`tree-sitter`](https://tree-sitter.github.io/tree-sitter/) are open-source third-party tools invoked as candidate finders; SentryMesh does not claim authorship of these scanners.
-- **Sandbox runtimes:** Isolated execution uses [Docker](https://www.docker.com/) (`python:3.12-slim`, `node:20-slim`) where host kernel privileges permit container creation, with automatic fallback to **Prover-Lite** ([Bubblewrap `bwrap`](https://github.com/containers/bubblewrap) user/net/mount namespaces + POSIX `setrlimit`), explicitly labeled on every result.
-- **Benchmark corpus (Validation Benchmarks, Days 5–6):** Evaluation benchmarks are built from real, publicly disclosed open-source CVE fix commits (tested at the pre-fix snapshot against ground-truth fix locations), supplemented where stated with clearly labeled OWASP-Benchmark-style synthetic fixtures. Day-1 `tests/dev_cases/` are small hand-written development fixtures used strictly for bringing up the proof loop.
+- **Deterministic scanners (Stage 0):** [`osv-scanner`](https://github.com/google/osv-scanner), [`gitleaks`](https://github.com/gitleaks/gitleaks), [`semgrep`](https://github.com/semgrep/semgrep) are open-source third-party tools invoked as candidate finders; SentryMesh does not claim authorship of them.
+- **Sandbox runtimes:** [Docker](https://www.docker.com/) (`python:3.12-slim`, `node:20-slim`) on native hosts; [Bubblewrap `bwrap`](https://github.com/containers/bubblewrap) for Prover-Lite.
+- **Benchmark corpus:** original synthetic fixtures authored for this project (OWASP-Benchmark style), plus hand-written dev/e2e/trapped fixtures from Days 1–3. All secrets appearing in fixtures are fabricated for scanner true-positives and are labelled as such in place.

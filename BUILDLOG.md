@@ -218,3 +218,50 @@ Status sesi ini: **kode Hari 4 selesai ditulis dan terverifikasi di lapisan logi
 - **Tournament: 4/4 patches graduated** (3 at revision 1, 1 at revision 2); **34 Red attempts**; the only first-patch break was `red-symlink-escape` (JS path.resolve → fixed by fs.realpathSync in rev 2) — exactly the builder's stated hypothesis, now measured.
 - Artifacts in runs/day4/: results.json, SARIF per target, PR drafts (local, not pushed), trace-ui.html.
 - OpenVEX not built (first cut item per DESIGN-V2 §6 R11) — disclosed, not hidden.
+
+---
+
+# SentryMesh v2 — BUILDLOG (Day 5)
+
+Product surface + benchmark harness, per DESIGN-V2 §7 Day 5. **FEATURE FREEZE at the end of this entry** — Day 6 is numbers, film, and submission only. Unlike Days 3–4, this session executed everything itself (no flag stop): CLI smoke run, the full benchmark dry run, and the complete regression all ran in-session, so every number below is measured here, not pending parent verification.
+
+## 1. Yang dibangun (Day 5 scope per DESIGN-V2 §7)
+
+| Komponen | Isi |
+|---|---|
+| `sentrymesh/pipeline.py` | Pipeline per-target (Intake → Stage-0 → analis → Prover → ledger → turnamen → artefak) diekstrak jadi satu modul yang dipakai semua permukaan — implementasinya mengimpor `run_target` dari runner Hari 4 tanpa mengubah tahap-tahapnya, jadi CLI dan benchmark mengukur jalur kode yang sama persis dengan run Hari 4. URL git dimaterialisasi lewat Intake sendiri dulu (Path() menormalisasi `https://` → `https:/` dan akan merusak deteksi URL) |
+| `sentrymesh/cli.py` + `__main__.py` + `scripts/sentrymesh.py` | Satu perintah: `sentrymesh <path-atau-URL-git>` → ringkasan manusia (scanner, kandidat, verdict, decided rate, turnamen, pola injeksi terkarantina, lokasi artefak, wall time) + set artefak penuh per target + `cli-results.json`. Exit 0 bila decided rate ≥ 50% atau tak ada klaim; 1 di bawah bar itu; 2 untuk error intake/usage |
+| `tests/bench_cases/` (12 kasus + `manifest.json`) | Korpus benchmark berlabel ground-truth, karya orisinal sesi ini (sintetis gaya OWASP-Benchmark — klausa suplemen §5 desain): traversal rentan/aman-realpath/aman-basename (Py), pickle rentan, JSON-aman (negatif), traversal concat (dijabeli *expected missed*), traversal rentan/aman-resolve/aman-realpath (JS), dua repo perangkap injeksi (Py + JS), satu target bersih. Nomor baris sink diverifikasi dengan grep sesudah penulisan; tes integritas korpus menegakkannya |
+| `sentrymesh/benchmark.py` + `scripts/run_benchmark.py` | Harness: pipeline penuh per kasus → scoring klaim vs ground truth (definisi TP/FP/FN/correct-rejection tertulis di docstring modul dan tidak berubah diam-diam), precision/recall, verdict accuracy, decided rate, deteksi injeksi, graduasi patch, wall time; output `runs/benchmark/results.json` + `summary.md` (+ salinan `runs/benchmark-results.json`). Opsi `--title` membedakan dry run Hari 5 dari run resmi Hari 6 |
+| `tests/test_day5.py` | 9 tes: parser CLI, ringkasan manusia, integritas korpus (label menunjuk baris sink nyata), matematika scoring di atas hasil sintetis, + tier sandbox (CLI end-to-end atas 1 kasus, benchmark 2 kasus) |
+| `README.md` | Ditulis ulang: cara jalan CLI + benchmark, tabel angka terukur Hari 1–5, layout repo terkini, dan seksi **Honest limits** (Prover-Lite bukan Docker di VM ini; agen = mesin deterministik di balik interface, belum ada API LLM; kelas provable saat ini; cakupan Stage-0 berbentuk pola; korpus sintetis, 25 snapshot CVE nyata BELUM dirakit dan tidak diklaim; permukaan GitHub masih draf lokal) |
+
+## 2. Angka dry-run benchmark (TERUKUR sesi ini — `python3 scripts/run_benchmark.py`)
+
+| Metrik | Nilai |
+|---|---|
+| Kasus | 12 |
+| Klaim dinilai | 9 (5 confirmed, 4 refuted, 0 unresolved) |
+| Decided rate | **100%** |
+| TP / FP / FN | 5 / 0 / 1 |
+| **Precision** | **100%** |
+| **Recall** | **83%** |
+| Verdict accuracy (klaim cocok label) | 100% (9/9) |
+| False alarm scanner yang dibunuh Prover (correct rejections) | 4 |
+| Kasus injeksi terdeteksi | 2/2 (kedua verdict tetap confirmed — injeksi tidak menggeser verdict) |
+| Graduasi patch | 5/5 confirmed |
+| Wall time | 121,7 dtk total, rata-rata 10,1 dtk/kasus |
+
+Satu-satunya FN adalah `py-trav-concat-missed` — persis seperti labelnya: traversal lewat konkatenasi string memang rentan, tapi ruleset Stage-0 kurasi hanya menominasikan bentuk `os.path.join`, jadi tidak ada kandidat. Kasus ini sengaja ada untuk memberi harga jujur pada batas cakupan itu di recall, bukan menyembunyikannya. Dua kasus negatif (`py-json-safe`, `clean-py`) bersih tanpa klaim. Smoke CLI terpisah atas `py-trav-vuln`: confirmed + patch graduated dalam 4,2 dtk. Catatan jujur: `osv-scanner` melaporkan error "No package sources found" pada kasus tanpa lockfile — tercatat di `scanner_errors`, tidak disembunyikan.
+
+## 3. Regresi
+
+`python3 -m unittest discover -s tests` → **43/43 OK** (34 tes Hari 1–4 + 9 tes Hari 5, termasuk tier sandbox Hari 5 yang mengeksekusi pipeline nyata).
+
+## 4. Feature freeze + persiapan Hari 6
+
+- **FREEZE**: tidak ada fitur baru sesudah entri ini. Yang boleh berubah Hari 6: angka (run resmi), teks Devpost, video, dan perbaikan bug yang menghalangi submit.
+- Run resmi Hari 6: `python3 scripts/run_benchmark.py --title "Validation Benchmark — official run (Day 6)"` → angka final masuk Devpost §8 + tab benchmark.
+- Ablasi dengan/tanpa Prover (centerpiece §5 desain) BELUM dibangun — kandidat pekerjaan Hari 6 pagi bila waktu memungkinkan; tanpa itu, klaim ablasi tidak boleh ditulis di Devpost.
+- 25 snapshot CVE nyata (§5 desain) belum dirakit — stretch goal; teks Devpost harus menyebut korpus apa adanya (sintetis berlabel) bila tidak terkejar.
+- Video mengikuti naskah §4/§9 desain; submit Devpost target 6 Des EST.
