@@ -77,3 +77,56 @@ Generated from an actual end-to-end execution of `python3 scripts/run_day1.py` (
 - **Docker blocked on build VM; `prover-lite` used:** While `bwrap` provides namespace + read-only bind + loopback isolation and `setrlimit` caps, `prover-lite` lacks Docker's cgroup CPU/RSS/PIDs enforcement (`--cpus`, `--memory-swap`, `--pids-limit`). Live Docker container execution requires deploying to a native Docker VPS host.
 - **Stage 0 deterministic scanners not wired yet (scheduled Day 2):** `sentrymesh/stage0/` is a package stub; Day-1 inputs are static `claim.json` fixtures in `tests/dev_cases/` rather than live `osv-scanner`, `gitleaks`, `semgrep`, and `tree-sitter` outputs.
 - **Orchestrator, ledger, and delivery surfaces are Day-1 skeletons:** `sentrymesh/orchestrator/graph.py` runs sequential checkpointed steps to a static HTML event table (`trace.html`); reasoning analysts (Day 3), rendered objection ledger UI (Day 3), Red-vs-Blue patch tournament + SARIF/GitHub PRs (Day 4), and the 25-CVE Validation Benchmark harness (Day 5) are not yet implemented.
+
+---
+
+# SentryMesh v2 — BUILDLOG (Day 2)
+
+Generated from an actual end-to-end execution of `python3 scripts/run_day2.py` (`job_id`: `day2-20261201T054940Z`, timestamp: `2026-12-01T05:49:40.496531+00:00`).
+
+## 1. Day-2 Measured Summary
+
+| Metric | Value |
+|---|---|
+| Stage-0 findings — gitleaks | 2 |
+| Stage-0 findings — osv-scanner | 6 |
+| Stage-0 findings — semgrep | 5 |
+| Candidates after normalize | 13 |
+| Claims promoted to the Prover | 5 |
+| `confirmed-with-evidence` | 3 |
+| `refuted-with-evidence` | 2 |
+| `unresolved` | 0 |
+| Decided rate (confirmed+refuted / claims) | 100.00% |
+| Ground-truth expected match | 5/5 |
+| **Go/No-Go gate (>= 50% decided)** | **GO** |
+| Wall-clock (intake + Stage 0 + Prover) | 19.816s |
+
+## 2. Per-Target Detail
+
+### target_py
+
+- Scanners: {'gitleaks': 1, 'osv-scanner': 5, 'semgrep': 3}
+- Candidates: 9 (3 provable-class, 6 Stage-0-only labels: hardcoded-secret, vulnerable-dependency)
+
+| Claim | Class | File:Line | Verdict | Expected | Match |
+|---|---|---|---|---|---|
+| target-py-pickle-deserialization-blobstore-py-11 | pickle-deserialization | blobstore.py:11 | confirmed-with-evidence | confirmed-with-evidence | PASS |
+| target-py-path-traversal-fileserver-py-15 | path-traversal | fileserver.py:15 | confirmed-with-evidence | confirmed-with-evidence | PASS |
+| target-py-path-traversal-fileserver-py-21 | path-traversal | fileserver.py:21 | refuted-with-evidence | refuted-with-evidence | PASS |
+
+### target_js
+
+- Scanners: {'gitleaks': 1, 'osv-scanner': 1, 'semgrep': 2}
+- Candidates: 4 (2 provable-class, 2 Stage-0-only labels: hardcoded-secret, vulnerable-dependency)
+
+| Claim | Class | File:Line | Verdict | Expected | Match |
+|---|---|---|---|---|---|
+| target-js-js-path-traversal-static-server-js-13 | js-path-traversal | static_server.js:13 | confirmed-with-evidence | confirmed-with-evidence | PASS |
+| target-js-js-path-traversal-static-server-js-18 | js-path-traversal | static_server.js:18 | refuted-with-evidence | refuted-with-evidence | PASS |
+
+## 3. Day-2 Notes & Limits
+
+- **Intake workspaces live outside the repo on purpose:** semgrep's git-aware targeting silently scans 0 files for untracked files under a git worktree (verified Day 2: directory scan of an in-repo target = 0 files; the same tree outside any worktree scans normally). Intake therefore snapshots into a workspace outside the project repo, and the semgrep runner also passes `--no-git-ignore`.
+- **Stage-0-only labels stay candidates:** gitleaks secrets and osv-scanner dependency findings have no Prover class yet, so they are reported as candidates (visible, counted) and are *not* promoted to claims or verdicts.
+- **PoCs remain deterministic per-class templates** (as Day 1); no LLM calls were made on Day 2. The previous session's unexecuted `tests/stage0_targets/` fixtures were left untouched and unused; the Day-2 e2e fixtures are `tests/e2e_targets/` (authored Day 2).
+- Sandbox backend: whatever `SandboxManager(backend='auto')` selected on this VM (prover-lite/bwrap expected — Docker spin probe fails on this kernel, see Day 1).

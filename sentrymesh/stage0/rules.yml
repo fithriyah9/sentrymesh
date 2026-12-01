@@ -1,0 +1,33 @@
+# SentryMesh Stage-0 curated semgrep ruleset (Day 2).
+# Deliberately tiny: these rules only nominate *candidates* in the three
+# classes the Exploit-Prover can prove or refute by execution. The
+# metadata key sm_class is what claims.py maps to a Claim vuln_class.
+rules:
+  - id: sm-python-pickle-loads
+    patterns:
+      - pattern-either:
+          - pattern: pickle.loads($X)
+          - pattern: pickle.load($X)
+          - pattern: cPickle.loads($X)
+    languages: [python]
+    severity: ERROR
+    message: "Unpickling caller-controlled data executes arbitrary code during deserialization."
+    metadata:
+      sm_class: pickle-deserialization
+      sm_severity: high
+  - id: sm-python-join-path
+    pattern: os.path.join($A, $B)
+    languages: [python]
+    severity: WARNING
+    message: "Path assembled with os.path.join; if the trailing component is caller-controlled this is a path-traversal candidate."
+    metadata:
+      sm_class: path-traversal
+      sm_severity: medium
+  - id: sm-js-join-path
+    pattern: path.join($A, $B)
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Path assembled with path.join; if the trailing component is caller-controlled this is a path-traversal candidate."
+    metadata:
+      sm_class: js-path-traversal
+      sm_severity: medium
