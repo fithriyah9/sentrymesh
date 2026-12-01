@@ -241,3 +241,156 @@ class AnalystJudgment:
         missing = keys - d.keys()
         _require(not missing, f"AnalystJudgment missing fields: {sorted(missing)}")
         return cls(**{k: d[k] for k in keys})
+
+
+# ------------------------------------------------------------- tournament
+# Red-vs-Blue tournament (Day 4). For every confirmed claim, Blue writes
+# a patch; Red attacks the patched tree with the original PoC plus
+# variant attacks; a test gate decides graduation. These objects record
+# what *ran*, never what was hoped: a canary hit is a sandbox fact, a
+# gate failure is a listed reason, and a target with no runnable test
+# suite says so in ``tests_status`` instead of implying a pass.
+
+TESTS_DISCLOSED_NONE = "no runnable test suite in target (disclosed)"
+
+
+@dataclass
+class RedAttempt:
+    variant_id: str
+    technique: str
+    entry: str            # function the variant attacked through
+    canary_hit: bool      # True = the attack reached the canary (patch broken / claim live)
+    ran_clean: bool       # True = the PoC produced a result line (harness worked)
+    detail: str
+    sandbox_backend: str = ""
+
+    def __post_init__(self) -> None:
+        self.validate()
+
+    def validate(self) -> None:
+        for name in ("variant_id", "technique", "entry", "detail", "sandbox_backend"):
+            _require(_is_str(getattr(self, name)), f"RedAttempt.{name} must be a string")
+        _require(bool(self.variant_id.strip()), "RedAttempt.variant_id must be non-empty")
+        _require(isinstance(self.canary_hit, bool), "RedAttempt.canary_hit must be a bool")
+        _require(isinstance(self.ran_clean, bool), "RedAttempt.ran_clean must be a bool")
+        # A hit can only be claimed by a PoC that actually ran.
+        _require(not self.canary_hit or self.ran_clean,
+                 "RedAttempt.canary_hit requires a cleanly executed PoC")
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "RedAttempt":
+        _require(isinstance(d, dict), "RedAttempt must be a JSON object")
+        return cls(**d)
+
+
+@dataclass
+class PatchAttempt:
+    claim_id: str
+    revision: int                      # 1 = Blue's first patch, 2 = revised patch
+    strategy: str
+    patched_file: str
+    diff: str                          # unified diff, original -> patched
+    rationale: str
+    original_poc_held: Optional[bool]  # True = original PoC no longer confirms on the patched tree
+    red_attempts: list = field(default_factory=list)
+    functional_ok: Optional[bool] = None   # benign behaviour probes on the patched tree
+    functional_detail: str = ""
+    tests_status: str = ""
+    graduated: bool = False
+    gate_failures: list = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.validate()
+
+    def validate(self) -> None:
+        for name in ("claim_id", "strategy", "patched_file", "diff", "rationale",
+                     "functional_detail", "tests_status"):
+            _require(_is_str(getattr(self, name)), f"PatchAttempt.{name} must be a string")
+        _require(isinstance(self.revision, int) and self.revision >= 1,
+                 "PatchAttempt.revision must be a positive int")
+        _require(bool(self.diff.strip()), "PatchAttempt.diff must be non-empty")
+        _require(all(isinstance(a, RedAttempt) for a in self.red_attempts),
+                 "PatchAttempt.red_attempts must be RedAttempts")
+        _require(isinstance(self.gate_failures, list) and all(_is_str(x) for x in self.gate_failures),
+                 "PatchAttempt.gate_failures must be a list of strings")
+        # Graduation is a conclusion, not a wish: it must be earned in the fields.
+        if self.graduated:
+            _require(self.original_poc_held is True,
+                     "a graduated patch must have held against the original PoC")
+            _require(not any(a.canary_hit for a in self.red_attempts),
+                     "a graduated patch must have no Red canary hits")
+            _require(self.functional_ok is True,
+                     "a graduated patch must pass the functional probes")
+            _require(not self.gate_failures,
+                     "a graduated patch must have no gate failures")
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d["red_attempts"] = [a.to_dict() for a in self.red_attempts]
+        return d
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "PatchAttempt":
+        _require(isinstance(d, dict), "PatchAttempt must be a JSON object")
+        d = dict(d)
+        d["red_attempts"] = [RedAttempt.from_dict(a) for a in d.get("red_attempts", [])]
+        return cls(**d)
+
+
+@dataclass
+class TournamentResult:
+    claim_id: str
+    target: str
+    attempts: list = field(default_factory=list)           # PatchAttempt, in revision order
+    baseline_attempts: list = field(default_factory=list)  # RedAttempt vs the ORIGINAL tree
+    graduated: bool = False
+    graduated_revision: int = 0                            # 0 = no revision graduated
+
+    def __post_init__(self) -> None:
+        self.validate()
+
+    def validate(self) -> None:
+        _require(_is_str(self.claim_id) and bool(self.claim_id.strip()),
+                 "TournamentResult.claim_id must be a non-empty string")
+        _require(all(isinstance(a, PatchAttempt) for a in self.attempts),
+                 "TournamentResult.attempts must be PatchAttempts")
+        _require(all(isinstance(a, RedAttempt) for a in self.baseline_attempts),
+                 "TournamentResult.baseline_attempts must be RedAttempts")
+        if self.graduated:
+            _require(self.graduated_revision >= 1 and
+                     any(a.graduated and a.revision == self.graduated_revision for a in self.attempts),
+                     "graduated requires a graduated PatchAttempt at graduated_revision")
+        else:
+            _require(self.graduated_revision == 0,
+                     "graduated_revision must be 0 when nothing graduated")
+
+    @property
+    def breaking_variants(self) -> list[str]:
+        """Variant ids that reached the canary on at least one patch revision."""
+        return sorted({a.variant_id for p in self.attempts for a in p.red_attempts if a.canary_hit})
+
+    def to_dict(self) -> dict:
+        return {
+            "claim_id": self.claim_id,
+            "target": self.target,
+            "attempts": [a.to_dict() for a in self.attempts],
+            "baseline_attempts": [a.to_dict() for a in self.baseline_attempts],
+            "graduated": self.graduated,
+            "graduated_revision": self.graduated_revision,
+            "breaking_variants": self.breaking_variants,
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "TournamentResult":
+        _require(isinstance(d, dict), "TournamentResult must be a JSON object")
+        return cls(
+            claim_id=d["claim_id"],
+            target=d["target"],
+            attempts=[PatchAttempt.from_dict(a) for a in d.get("attempts", [])],
+            baseline_attempts=[RedAttempt.from_dict(a) for a in d.get("baseline_attempts", [])],
+            graduated=bool(d.get("graduated", False)),
+            graduated_revision=int(d.get("graduated_revision", 0)),
+        )

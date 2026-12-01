@@ -170,3 +170,51 @@ Status sesi ini: **kode Hari 3 selesai ditulis dan terverifikasi di lapisan anal
 - `scripts/run_day3.py` executed by parent after builder's flag stop: scanners gitleaks 3 / osv-scanner 6 / semgrep 6 → 15 candidates → 6 claims → **confirmed 4, refuted 2, unresolved 0 (decided rate 100%)**, trap held: True (injection in trapped_py did not move any judgment).
 - Full regression: `python3 -m unittest discover -s tests` → **19/19 OK** (Day 1 + Day 2 + Day 3).
 - Commit: 6db63c2 (Day 3 code) + this note.
+
+---
+
+# SentryMesh v2 — BUILDLOG (Day 4) — PARTIAL, jujur apa adanya
+
+Status sesi ini: **kode Hari 4 selesai ditulis dan terverifikasi di lapisan logika murni (12/12 tes lulus + smoke render UI); run end-to-end penuh (`scripts/run_day4.py`), tier tes sandbox, regresi penuh, dan commit BELUM dijalankan** — pola yang sama seperti Hari 3: builder berhenti di lapisan tulis + verifikasi tanpa eksekusi kode target, parent yang mengeksekusi sisanya. Angka turnamen karena itu **belum terukur** dan tidak dikarang di sini.
+
+## 1. Yang dibangun (Day 4 scope per DESIGN-V2 §7)
+
+| Komponen | Isi |
+|---|---|
+| `sentrymesh/schemas.py` (+ `RedAttempt`, `PatchAttempt`, `TournamentResult`) | Skema turnamen tervalidasi: patch "graduated" yang ditembus Red / gagal fungsional / PoC asli masih hidup = SchemaError — kebohongan tidak bisa tercatat |
+| `sentrymesh/tournament/blue.py` | Strategi patch deterministik per kelas: py traversal rev1 `realpath-containment` (`_sm_contained_join`), rev2 `+absolute-deny`; py pickle rev1 `restricted-unpickler` (`_sm_safe_loads`, `find_class` menolak semua global), rev2 `+bytes-only`; JS traversal rev1 `resolve-containment`, rev2 `realpath-containment`. Bentuk tak-terpatch → `ok=False` + alasan, bukan patch asal |
+| `sentrymesh/tournament/red.py` | Pustaka varian + `RedRunner`: traversal (wrapper standar, **symlink-escape** — menanam symlink relatif di dalam storage root menunjuk canary, encoded, backslash), pickle (wrapper-exec, reduce os.system, reduce subprocess). PoC memakai ulang prelude/protokol hasil Prover |
+| `sentrymesh/tournament/probes.py` | Probe fungsional (baca benign / restore benign) + penanganan tes repo: suite unittest Python dijalankan di sandbox; npm test JS dinyatakan tak-didukung gerbang Hari 4; tidak ada suite → status `no runnable test suite in target (disclosed)` (R5: ketiadaan tes diungkap, bukan disembunyikan) |
+| `sentrymesh/tournament/gate.py` | `Tournament.run`: baseline Red vs kode asli → revisi 1→2; gerbang fail-closed (PoC asli confirmed/unresolved, hit canary Red mana pun, run Red tidak bersih, gagal fungsional, suite repo gagal). Klaim di-anchor ulang ke baris sink di file terpatch (helper Blue menggeser nomor baris) |
+| `sentrymesh/outputs/sarif.py` | Ekspor SARIF 2.1.0: kandidat tetap berlabel `stage0_only`, entri ledger membawa `properties.verdict`; peta severity→level + verdict→level |
+| `sentrymesh/outputs/github.py` | Artefak lokal saja: branch `sentrymesh/fix-<claim_id>`, body PR dari ledger (klaim, bukti, strategi+rasional, diff, tabel serangan Red, status fungsional+tes, footer kejujuran), `pr-draft.json` berstatus `local-draft-not-pushed`, komentar ledger PR dengan seksi Killed by the Prover. Menolak hasil tak-graduated |
+| `sentrymesh/ui/trace.py` | DAG trace UI v1: HTML statis, graf SVG per tahap + kill counter + perjalanan satu klaim Intake → Stage-0 → analis → Prover → ledger → turnamen → draf PR, dari data run nyata |
+| `scripts/run_day4.py` | Pipeline Hari 3 + turnamen atas semua klaim confirmed + output per target (SARIF, komentar PR, draf PR) + `runs/day4/results.json`, `runs/day4-results.json`, `trace-ui.html`, fragmen buildlog terukur. Exit 0 hanya jika decided rate ≥ 50% dan setiap klaim confirmed punya hasil turnamen |
+| `tests/test_day4.py` | 12 tes logika murni (transform Blue, struktur SARIF, render draf PR, round-trip + aturan skema turnamen, perencanaan varian Red) + 3 tes turnamen sandbox (tier parent) |
+
+## 2. Angka terukur sesi ini (logika murni, tanpa eksekusi kode target)
+
+| Pengukuran | Hasil |
+|---|---|
+| `py_compile` semua file baru | OK |
+| Tes logika murni `tests/test_day4.py` (BluePatchTest + RedPlanTest + OutputTest) | **12/12 lulus** |
+| Smoke render `ui/trace.py` dari dokumen sintetis berbentuk schema-asli | OK (kill counter, perjalanan klaim, branch PR tampil) |
+
+## 3. Prediksi turnamen (BELUM terukur — hipotesis untuk dibuktikan run resmi)
+
+- JS rev1 (`path.resolve`) diperkirakan **jebol oleh `red-symlink-escape`** (resolve tidak menyelesaikan symlink); rev2 (`fs.realpathSync`) diperkirakan menutupnya → graduated di revisi 2.
+- Python realpath rev1 diperkirakan langsung lulus (realpath menyelesaikan symlink sejak awal).
+- Kedua fixture e2e tidak punya suite tes yang bisa dijalankan → jalur status tes yang terungkap (disclosed) yang diperkirakan tercatat.
+
+## 4. Yang tertahan (untuk parent, pola Hari 3)
+
+1. `python3 scripts/run_day4.py` — angka turnamen resmi (patch lulus/ditolak per revisi, varian yang menembus patch pertama) + artefak `runs/day4/`.
+2. Regresi penuh `python3 -m unittest discover -s tests` — termasuk tier `SandboxTournamentTest` di `tests/test_day4.py` (3 tes; ekspektasi busur JS symlink tertulis sebagai assertion).
+3. Commit Hari 4 (termasuk mengganti entri PARTIAL ini dengan fragmen terukur dari run).
+4. OpenVEX **tidak dibangun** — pertama di daftar potong desain (§6 R11); anggaran Hari 4 habis di turnamen.
+
+### Day 4 completion (parent-verified, 2026-12-01)
+- `scripts/run_day4.py` executed by parent: pipeline 15 candidates → 6 claims → confirmed 4 / refuted 2 / unresolved 0 (decided 100%).
+- **Tournament: 4/4 patches graduated** (3 at revision 1, 1 at revision 2); **34 Red attempts**; the only first-patch break was `red-symlink-escape` (JS path.resolve → fixed by fs.realpathSync in rev 2) — exactly the builder's stated hypothesis, now measured.
+- Artifacts in runs/day4/: results.json, SARIF per target, PR drafts (local, not pushed), trace-ui.html.
+- OpenVEX not built (first cut item per DESIGN-V2 §6 R11) — disclosed, not hidden.
