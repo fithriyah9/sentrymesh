@@ -265,3 +265,52 @@ Satu-satunya FN adalah `py-trav-concat-missed` — persis seperti labelnya: trav
 - Ablasi dengan/tanpa Prover (centerpiece §5 desain) BELUM dibangun — kandidat pekerjaan Hari 6 pagi bila waktu memungkinkan; tanpa itu, klaim ablasi tidak boleh ditulis di Devpost.
 - 25 snapshot CVE nyata (§5 desain) belum dirakit — stretch goal; teks Devpost harus menyebut korpus apa adanya (sintetis berlabel) bila tidak terkejar.
 - Video mengikuti naskah §4/§9 desain; submit Devpost target 6 Des EST.
+
+---
+
+# SentryMesh v2 — BUILDLOG (Day 6 prep)
+
+Ablation harness + official runs + final Devpost text. Feature freeze held: the only code added is measurement tooling (the §5 ablation the Day-5 entry flagged as Day-6-morning work) and its tests. No submission was made and no video produced in this session — those are the parent + Fith steps that follow.
+
+## 1. Yang dibangun
+
+| Komponen | Isi |
+|---|---|
+| `sentrymesh/ablation.py` | Mode ablasi §5: Intake → Stage-0 → analis (fungsi yang sama, urutan yang sama seperti pipeline penuh), TANPA Prover — setiap klaim terpromosi diperlakukan sebagai temuan terlapor. Definisi scoring tertulis eksplisit di docstring modul, paralel dengan `benchmark.py`: TP/FP/FN di level temuan; correct rejection mustahil by construction dan dilaporkan 0, tidak disembunyikan |
+| `scripts/run_ablation.py` | Runner ablasi; menulis `runs/ablation/results.json` + `summary.md` (+ salinan `runs/ablation-results.json`); tabel perbandingan berdampingan dengan run penuh dirender ke summary bila results benchmark tersedia |
+| `tests/test_day6.py` | 4 tes: matematika scoring ablasi di atas temuan sintetis (TP/FP/FN/spurious, TN bukan FP), renderer perbandingan, + run ablasi nyata 2 kasus (temuan tanpa verdict; sink aman ikut terlapor sebagai FP karena tak ada Prover) |
+
+## 2. Angka RESMI Hari 6 (TERUKUR sesi ini)
+
+Run penuh: `python3 scripts/run_benchmark.py --title "Validation Benchmark — official run (Day 6)"` (artefak lengkap `runs/benchmark-official/`; summary + results disalin ke `runs/benchmark/`). Run ablasi: `python3 scripts/run_ablation.py` (artefak `runs/ablation/`).
+
+| Metrik | Dengan Prover (resmi) | Tanpa Prover (ablasi) |
+|---|---|---|
+| Kasus / klaim / temuan | 12 / 9 | 12 / 9 temuan |
+| Confirmed / Refuted / Unresolved | 5 / 4 / 0 | — (tidak ada verdict) |
+| Decided rate | 100% | n/a |
+| TP / FP / FN | 5 / 0 / 1 | 5 / 4 / 1 |
+| **Precision** | **100%** | **56%** |
+| **Recall** | **83%** | **83%** |
+| Verdict accuracy | 100% (9/9) | n/a |
+| Correct rejections (alarm palsu dibunuh Prover) | 4 | 0 (mustahil by construction) |
+| Injeksi terdeteksi, verdict tak bergeser | 2/2 | — |
+| Graduasi patch | 5/5 | — |
+| Wall time | 69,1 dtk total, 5,8 dtk/kasus | 61,3 dtk total, 5,1 dtk/kasus |
+
+**Efek Prover terukur: membunuh 4/4 (100%) false positive yang dilaporkan mode tanpa-Prover, biaya +0,7 dtk/kasus, recall tidak berubah (83% → 83%).** Angka run resmi mereproduksi dry-run Hari 5 persis di semua metrik kualitas; wall time lebih cepat (69,1 vs 121,7 dtk — cache hangat; keduanya dilaporkan apa adanya).
+
+Catatan operasional jujur: run resmi pertama gagal di wipe workspace warisan dry-run Hari 5 (file milik uid sandbox 65534 tidak bisa di-unlink proses ini) dan satu run terpotong timeout tool; run resmi final memakai work-root + out-dir segar (`workspaces/benchmark-official`, `runs/benchmark-official/`) lewat proses detached — tidak ada angka dari run gagal yang dipakai.
+
+## 3. Teks Devpost final
+
+`~/workspace/zyrelyx/DEVPOST-FINAL.md` — semua placeholder §8 terisi angka resmi di atas. Koreksi jujur atas draf §8 (draf itu menulis aspirasi sebagai fakta): tidak ada tree-sitter (Stage-0 = osv-scanner/gitleaks/semgrep; reachability = analis AST), tidak ada FastAPI (stdlib murni), tidak ada OpenVEX (item potong R11), sandbox = Prover-Lite/bwrap di VM ini (jalur Docker probe-gated), agen = mesin deterministik di balik interface (belum ada API LLM), GitHub App belum diregistrasi (PR = draf lokal), korpus = 12 kasus sintetis berlabel — BUKAN 25 snapshot CVE nyata. Seksi Challenges dari entri BUILDLOG nyata: semgrep 0-file, tembok kernel Docker, symlink-escape Red, klasifikasi error PoC, repo perangkap injeksi.
+
+## 4. Regresi
+
+`python3 -m unittest discover -s tests` → **47/47 OK** (43 Hari 1–5 + 4 Hari 6).
+
+## 5. Sisa persis untuk submit
+
+1. **Video** — rekam per naskah §4/§9 DESIGN-V2 (≤3:00), unggah, ambil URL-nya.
+2. **Submit Devpost** — tempel `DEVPOST-FINAL.md` ke formulir zyrelyx-global-ai-hackathon, lampirkan URL video + repo, publish (target 6 Des EST).
