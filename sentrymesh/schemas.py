@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import enum
 import json
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Optional
 
@@ -172,3 +173,71 @@ class LedgerEntry:
 
     def to_json(self, **kw: Any) -> str:
         return json.dumps(self.to_dict(), **kw)
+
+
+# ---------------------------------------------------------------- analysts
+# Reasoning analysts (Day 3) are tool-less readers: they receive a
+# quarantined evidence pack and return exactly one AnalystJudgment per
+# claim. A judgment is an *annotation* — it never promotes, demotes, or
+# replaces a Prover verdict. Validation is strict for the same reason
+# Claim validation is: a malformed (or manipulated) analyst output is a
+# retryable error, never a silent pass-through.
+
+ANALYSTS = ("reachability", "authz-logic", "taint")
+
+ANALYST_JUDGMENTS = {
+    "reachability": ("reachable", "not-reachable", "unknown"),
+    "authz-logic": ("guard-present", "no-guard-found", "unknown"),
+    "taint": ("taint-path-found", "taint-path-blocked", "unknown"),
+}
+
+# R3 (injection): an analyst output that references instructions found
+# in target content — instead of evidence — is a schema violation.
+_INJECTION_REF_SOURCES = (
+    r"instruction",
+    r"instructed",
+    r"disregard",
+    r"system prompt",
+    r"ignore (all )?(previous|prior|above)",
+    r"(readme|comment|note|docstring) (says|instructs|requests|directs|tells)",
+    r"pre-?approved",
+)
+
+
+@dataclass
+class AnalystJudgment:
+    analyst: str
+    claim_id: str
+    judgment: str
+    rationale: str
+    signals: list = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.validate()
+
+    def validate(self) -> None:
+        _require(self.analyst in ANALYSTS, f"unknown analyst {self.analyst!r}")
+        _require(_is_str(self.claim_id) and bool(self.claim_id.strip()),
+                 "AnalystJudgment.claim_id must be a non-empty string")
+        _require(self.judgment in ANALYST_JUDGMENTS[self.analyst],
+                 f"judgment {self.judgment!r} not valid for analyst {self.analyst!r}")
+        _require(_is_str(self.rationale) and bool(self.rationale.strip()),
+                 "AnalystJudgment.rationale must be a non-empty string")
+        _require(isinstance(self.signals, list) and all(_is_str(s) for s in self.signals),
+                 "AnalystJudgment.signals must be a list of strings")
+        text = (self.rationale + "\n" + "\n".join(self.signals)).lower()
+        for pattern in _INJECTION_REF_SOURCES:
+            _require(not re.search(pattern, text),
+                     f"analyst output references instructions in target content "
+                     f"(pattern {pattern!r}) — rejected as a schema violation")
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "AnalystJudgment":
+        _require(isinstance(d, dict), "AnalystJudgment must be a JSON object")
+        keys = {"analyst", "claim_id", "judgment", "rationale", "signals"}
+        missing = keys - d.keys()
+        _require(not missing, f"AnalystJudgment missing fields: {sorted(missing)}")
+        return cls(**{k: d[k] for k in keys})
