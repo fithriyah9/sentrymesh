@@ -354,3 +354,26 @@ Korpus yang sama (v2, 26 kasus), sebelum vs sesudah pelebaran nominasi:
 ## 3. Regresi + gerbang
 
 - Suite penuh hijau (lihat laporan U1 untuk hitungan finalnya) dan gerbang claim-proof clone-bersih (`env -i` + hanya langkah terdokumentasi: `setup_tools.sh` → tes → benchmark → ablasi) mereproduksi hitungan run resmi persis.
+
+---
+
+# SentryMesh — BUILDLOG (Day 8, 2026-12-04, U1b: cakupan patch Blue menyusul vonis)
+
+## 1. Yang dibangun
+
+Strategi Blue baru di `sentrymesh/tournament/blue.py` untuk 10 dari 11 bentuk sink yang di Day 7 tidak punya strategi (pola sama dengan strategi lama: perbaikan minimal, idiomatik, mempertahankan perilaku sah; revisi 2 = penguatan terhadap sumber asli):
+
+- **Konstruksi jalur dinamis Python** (`dynamic-containment` / `+absolute-deny`): ekspresi jalur yang dibangun (f-string, `%-formatting`, `str.format`, konkatenasi, pathlib `/`) dibungkus `_sm_contained_path(base, expr)` — helper me-realpath jalur jadi + root dan mewajibkan containment `commonpath`; tipe hasil mengikuti tipe root (`str` tetap `str`, basis `Path` menghasilkan `Path`) supaya sink berperilaku seperti sebelumnya. Bila argumen sink adalah variabel lokal, pembungkus diterapkan pada assignment yang membangunnya (kasus konkatenasi Day-5). Revisi 2 menambah penolakan nama absolut sebelum sink.
+- **`pickle.load(stream)`** (`restricted-unpickler-load` / `+bytes-only`): panggilan ditukar ke `_sm_safe_load(stream)` — kelas restricted yang sama seperti strategi `loads`; revisi 2 membaca stream keluar dan mewajibkan bytes sebelum load. Ini bentuk sink CVE-2018-8021.
+- **`pickle.Unpickler(...).load()`** (`restricted-unpickler-class` / `+bytes-only`): revisi 1 menukar kelasnya ke subclass restricted (bentuk panggilan tidak berubah); revisi 2 meruntuhkan panggilan Unpickler berbasis `BytesIO` menjadi `_sm_safe_loads` bytes-only.
+- **Konstruksi jalur dinamis JS** (`dynamic-realpath-containment` / `+absolute-deny`): pembacaan `fs` (atau assignment `path.resolve` yang memberinya) dibungkus `_smContained(root, expr)` — `fs.realpathSync` di kedua sisi + containment awalan; strategi ini mulai dari realpath (kelemahan resolve-only revisi 1 Day-4 sudah diperhitungkan). Revisi 2 menambah penolakan nama absolut.
+
+## 2. Angka terukur (korpus v2 yang sama, 26 kasus)
+
+- **Vonis TIDAK berubah:** 22 klaim, 16 confirmed / 6 refuted / 0 unresolved, TP/FP/FN 16/0/0, precision 100%, recall 100%, akurasi vonis 100%, decided 100%, injeksi 2/2, correct rejections 6. Ablasi juga tidak berubah: 22 findings, TP/FP/FN 16/6/0, precision 73%, recall 100%.
+- **Graduasi patch 5/16 → 15/16 (94%).** Kesepuluh patch bentuk baru graduate di **revisi 1** di bawah gerbang yang sama (PoC asli refuted di tree ter-patch, seluruh perpustakaan varian Red berhenti, probe fungsional lulus). Kelima patch bentuk asli tetap graduate.
+- **Satu penolakan tersisa, terdiagnosis persis — `py-pickle-b64`:** Blue sebenarnya sudah menulis patch untuk bentuk ini (bertahan: PoC refuted, semua varian Red berhenti, kedua revisi), tetapi probe fungsional gerbang memanggil fungsi target dengan bytes pickle mentah, sedangkan kontrak input fungsi itu adalah teks base64 — probe gagal identik di kode ter-patch maupun tak ter-patch ("Only base64 data is allowed"). Gerbang tidak diubah dan tidak dilonggarkan; kasus dicatat sebagai ketidaksesuaian kontrak-input probe, bukan patch yang gagal menahan serangan, dan tidak dihitung graduate.
+
+## 3. Regresi + gerbang
+
+- Suite penuh 47/47 OK; gerbang claim-proof clone-bersih (`env -i` + hanya langkah terdokumentasi) mereproduksi hitungan run resmi persis (lihat laporan U1b).
