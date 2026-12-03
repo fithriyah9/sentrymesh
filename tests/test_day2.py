@@ -101,6 +101,13 @@ class Day2EndToEndTests(unittest.TestCase):
                                  {"gitleaks", "osv-scanner", "semgrep"})
                 for scan in scans:
                     self.assertIsNone(scan.error, f"{target.name}/{scan.tool}: {scan.error}")
+                    if (scan.tool, target.name) == ("gitleaks", "target_js"):
+                        # keys.js carried a fabricated format-valid Stripe
+                        # test token until 2026-12-03; it was replaced with a
+                        # non-matching placeholder after GitHub secret
+                        # scanning flagged it in the public repo, so gitleaks
+                        # now legitimately finds nothing in target_js.
+                        continue
                     self.assertGreater(len(scan.findings), 0, f"{target.name}/{scan.tool} found nothing")
                 candidates = normalize([f for s in scans for f in s.findings], target.name)
                 claims, _unprovable = candidates_to_claims(candidates, intake.target_dir, target.name)
