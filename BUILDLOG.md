@@ -314,3 +314,13 @@ Catatan operasional jujur: run resmi pertama gagal di wipe workspace warisan dry
 
 1. **Video** — rekam per naskah §4/§9 DESIGN-V2 (≤3:00), unggah, ambil URL-nya.
 2. **Submit Devpost** — tempel `DEVPOST-FINAL.md` ke formulir zyrelyx-global-ai-hackathon, lampirkan URL video + repo, publish (target 6 Des EST).
+
+---
+
+# Verification + video prep (2026-12-03, parent audit session)
+
+- Full regression re-run on this VM: `python3 -m unittest discover -s tests` → **47/47 OK** (52.9 s). Day-6 numbers stand as committed.
+- `scripts/demo.sh` added + executed end-to-end (~30 s): py-trav-vuln confirmed+graduated, js-trav-vuln confirmed+graduated, py-trav-trap confirmed with injection patterns quarantined (README.md, fileserver.py), py-trav-safe-realpath refuted — all four filming beats produce the expected on-camera verdicts. Artifacts in `runs/demo/` (gitignored).
+- `VIDEO-PRODUCTION.md` added: corrected shot list (CLI + ledger HTML + trace UI surface; honest 12-case corpus line; official numbers only) + pre-filming commands + post-filming steps.
+- `.gitignore`: `tools/` (local scanner venv) added so it can never be committed.
+- Still open (NOT code work): public GitHub repo does not exist yet (no git remote — repo is local-only), demo video not recorded, Devpost not submitted. Exact remaining path is in BUILDLOG Day-6 §5 + VIDEO-PRODUCTION.md.
