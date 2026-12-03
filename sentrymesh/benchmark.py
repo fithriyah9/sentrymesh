@@ -27,12 +27,17 @@ never quietly change meaning):
 * Stage-0-only candidates (secrets, vulnerable dependencies) are
   counted but never scored: they carry no verdict by design.
 
-Corpus honesty: the Day-5 corpus is original synthetic fixtures in
-the OWASP-Benchmark style (the supplement clause of DESIGN-V2 §5),
-including one case (string-concatenation traversal) whose labelled
-expected outcome is MISSED — it prices the curated Stage-0 ruleset's
-coverage limit into recall. The 25 real pre-fix CVE snapshots from
-the design remain a Day-6 stretch goal and are not claimed here.
+Corpus honesty: corpus v2 (Day 7) holds 26 cases. 24 are original
+synthetic fixtures in the OWASP-Benchmark style (the supplement
+clause of DESIGN-V2 §5); 2 are minimized snapshots of a real pre-fix
+CVE sink — CVE-2018-8021 in Apache Superset, vulnerable and post-fix
+variants, with provenance and extraction notes in the manifest.
+The Day-5 corpus priced one Stage-0 coverage limit into recall (the
+string-concatenation case labelled as an expected miss); the Day-7
+nomination widening (dynamic path construction) nominates that case
+now, and the corpus keeps it either way so the coverage price stays
+visible. Nothing in the corpus claims coverage beyond the three
+proven classes.
 """
 from __future__ import annotations
 

@@ -1,7 +1,16 @@
-# SentryMesh Stage-0 curated semgrep ruleset (Day 2).
-# Deliberately tiny: these rules only nominate *candidates* in the three
-# classes the Exploit-Prover can prove or refute by execution. The
-# metadata key sm_class is what claims.py maps to a Claim vuln_class.
+# SentryMesh Stage-0 curated semgrep ruleset (Day 2; widened Day 7).
+# These rules only nominate *candidates* in the three classes the
+# Exploit-Prover can prove or refute by execution. The metadata key
+# sm_class is what claims.py maps to a Claim vuln_class.
+#
+# Day-7 widening (corpus v2): nomination is deliberately as wide as
+# the three proven classes allow — dynamic path construction
+# (concatenation, f-strings, %-formatting, str.format, pathlib,
+# JS template literals, path.resolve) and the pickle Unpickler API
+# nominate alongside the original join/loads shapes. Precision is
+# not guarded here; it is guarded by the Prover, whose verdicts come
+# only from execution. The benchmark's ablation mode prices what
+# this wider net costs a scanner-only product.
 rules:
   - id: sm-python-pickle-loads
     patterns:
@@ -15,6 +24,17 @@ rules:
     metadata:
       sm_class: pickle-deserialization
       sm_severity: high
+  - id: sm-python-pickle-unpickler
+    patterns:
+      - pattern-either:
+          - pattern: pickle.Unpickler($X).load()
+          - pattern: cPickle.Unpickler($X).load()
+    languages: [python]
+    severity: ERROR
+    message: "Unpickling caller-controlled data through the Unpickler API executes arbitrary code during deserialization."
+    metadata:
+      sm_class: pickle-deserialization
+      sm_severity: high
   - id: sm-python-join-path
     pattern: os.path.join($A, $B)
     languages: [python]
@@ -23,11 +43,69 @@ rules:
     metadata:
       sm_class: path-traversal
       sm_severity: medium
+  - id: sm-python-dynamic-path
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $A + $B
+              - pattern: $A % $B
+              - pattern: $A.format(...)
+              - pattern: f"{$A}"
+              - pattern: f"{$A}..."
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: open($P, ...)
+              - pattern: io.open($P, ...)
+          - focus-metavariable: $P
+    languages: [python]
+    severity: WARNING
+    message: "Path built by dynamic string construction (concatenation, f-string, %-formatting or str.format) flows into open(); if any component is caller-controlled this is a path-traversal candidate."
+    metadata:
+      sm_class: path-traversal
+      sm_severity: medium
+  - id: sm-python-pathlib-path
+    patterns:
+      - pattern-either:
+          - pattern: open($A / $B, ...)
+          - pattern: ($A / $B).read_text(...)
+          - pattern: ($A / $B).read_bytes(...)
+          - pattern: ($A / $B).open(...)
+    languages: [python]
+    severity: WARNING
+    message: "Path assembled with the pathlib '/' operator and read; if the trailing component is caller-controlled this is a path-traversal candidate."
+    metadata:
+      sm_class: path-traversal
+      sm_severity: medium
   - id: sm-js-join-path
     pattern: path.join($A, $B)
     languages: [javascript, typescript]
     severity: WARNING
     message: "Path assembled with path.join; if the trailing component is caller-controlled this is a path-traversal candidate."
+    metadata:
+      sm_class: js-path-traversal
+      sm_severity: medium
+  - id: sm-js-resolve-path
+    pattern: path.resolve($A, $B)
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Path assembled with path.resolve; an absolute caller-controlled component discards the base entirely — path-traversal candidate."
+    metadata:
+      sm_class: js-path-traversal
+      sm_severity: medium
+  - id: sm-js-dynamic-path
+    patterns:
+      - pattern-either:
+          - pattern: fs.readFileSync($A + $B, ...)
+          - pattern: fs.readFile($A + $B, ...)
+          - pattern: fs.createReadStream($A + $B, ...)
+          - pattern: fs.readFileSync(`${$A}/${$B}`, ...)
+          - pattern: fs.readFile(`${$A}/${$B}`, ...)
+          - pattern: fs.createReadStream(`${$A}/${$B}`, ...)
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "File read from a dynamically constructed path (concatenation or template literal); if any component is caller-controlled this is a path-traversal candidate."
     metadata:
       sm_class: js-path-traversal
       sm_severity: medium

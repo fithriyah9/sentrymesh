@@ -324,3 +324,33 @@ Catatan operasional jujur: run resmi pertama gagal di wipe workspace warisan dry
 - `VIDEO-PRODUCTION.md` added: corrected shot list (CLI + ledger HTML + trace UI surface; honest 12-case corpus line; official numbers only) + pre-filming commands + post-filming steps.
 - `.gitignore`: `tools/` (local scanner venv) added so it can never be committed.
 - Still open (NOT code work): public GitHub repo does not exist yet (no git remote — repo is local-only), demo video not recorded, Devpost not submitted. Exact remaining path is in BUILDLOG Day-6 §5 + VIDEO-PRODUCTION.md.
+
+---
+
+# SentryMesh — BUILDLOG (Day 7, 2026-12-04, U1: corpus v2 + maksimalisasi recall)
+
+## 1. Yang dibangun
+
+- **Korpus v2: 12 → 26 kasus** (`tests/bench_cases/`, manifest v2). 14 kasus baru:
+  - **Snapshot CVE nyata (2):** `py-pickle-cve-superset` — sink pra-fix **CVE-2018-8021** (Apache Superset, `Superset.import_dashboards`, `data = pickle.load(f)`, views/core.py baris 1121 pra-fix; fix commit `2c72a7ae4fc0a8bac1f037a79efa90e1c5549710`, "Use json for imports and exports, not pickle (#4243)", rilis 0.23.0; GHSA-vxp9-wv2f-wqmw). Baris sink verbatim; plumbing Flask diganti parameter + adaptor `io.BytesIO` (diungkapkan di metadata manifest + docstring fixture). `py-pickle-cve-superset-fixed` = varian pasca-fix (json.loads) dari commit yang sama — tanpa klaim, sesuai harapan.
+  - **Sintetis bentuk dinamis (12):** traversal Python f-string / `%-formatting` / `str.format` / `pathlib` (rentan), konkatenasi + realpath containment (aman, harus refuted), pickle base64-wrapped `loads`, rantai `pickle.Unpickler(...).load()` (rentan), restricted Unpickler (aman, tanpa klaim), JS template literal / konkatenasi / `path.resolve` (rentan), JS template + basename (aman, harus refuted).
+  - Kandidat CVE lain **dievaluasi dan ditolak dengan alasan teknis** (bukan dipaksakan): BentoML CVE-2025-27520/CVE-2024-2912 (sink method berargumen objek Payload + fix berupa larangan media-type di layer HTTP), MLflow CVE-2024-37060 (`BaseCard.load` berargumen path — kontrol Prover tidak bisa mengembalikannya), MLflow CVE-2023-1177 (rantai method + copyfile, token canary tak teramati), LangChain CVE-2024-3571 (`LocalFileStore.mget/mset` method kelas berargumen list).
+- **Nominasi Stage-0 diperlebar** (`sentrymesh/stage0/rules.yml`, 3 → 8 aturan): aturan taint konstruksi dinamis Python (konkatenasi `+`, f-string, `%`, `.format` → `open()`), pola pathlib (`open($A / $B)`, `($A / $B).read_text()/read_bytes()/open()`), `pickle.Unpickler(...).load()`, JS `path.resolve($A, $B)`, JS konkatenasi/template-literal ke `fs.readFileSync/readFile/createReadStream`. Tiga aturan asli tidak berubah. Definisi skor harness tidak berubah; tidak ada kasus yang dikeluarkan.
+- Kasus `py-trav-concat-missed` **tetap di korpus**; labelnya diperbarui jujur (dulu `missed-no-candidate`, sekarang `confirmed-with-evidence`, token sink per-entri `+ "/" +`). Tes integritas korpus diperluas transparan: entri ground-truth boleh membawa `sink_token` sendiri bila baris yang ditandai Stage-0 bukan bentuk kanonik kelasnya (taint melaporkan baris `open()`, `pickle.load` ≠ `pickle.loads`, Unpickler, pathlib, template literal).
+
+## 2. Angka terukur (tree kerja sesi ini; direproduksi gerbang clone-bersih sebelum push)
+
+Korpus yang sama (v2, 26 kasus), sebelum vs sesudah pelebaran nominasi:
+
+| Mode | Sebelum (aturan lama) | Sesudah (aturan baru, RESMI) |
+|---|---|---|
+| Penuh | 11 klaim: 7 confirmed / 4 refuted / 0 unresolved; TP/FP/FN 7/0/9; **precision 100%**, **recall 44%**; akurasi vonis 100%; decided 100%; injeksi 2/2; patch 5 graduated / 2 rejected; wall 124,3 dtk | 22 klaim: 16 confirmed / 6 refuted / 0 unresolved; TP/FP/FN 16/0/0; **precision 100%**, **recall 100%**; akurasi vonis 100%; decided 100%; injeksi 2/2; correct rejections 6; patch 5 graduated / 11 rejected; wall 104,8 dtk (~4,0 dtk/kasus) |
+| Ablasi (tanpa Prover) | 11 findings; TP/FP/FN 7/4/9; precision 64%, recall 44%; wall 118,7 dtk | 22 findings; TP/FP/FN 16/6/0; precision 73%, recall 100%; wall 95,8 dtk |
+
+- **Recall 44% → 100% di kedua mode; precision mode penuh tetap 100%** — gerbang pelebaran lolos tanpa trade-off: jaring yang lebih lebar menangkap 9 FN lama (termasuk kasus konkatenasi Day-5) dan Prover membunuh 6/6 alarm palsu yang ditambahkannya. Di mode ablasi, pelebaran menambah FP bersih +2 (4 → 6) sambil menambah TP +9 — harga jaring lebar untuk produk scanner-saja, terukur apa adanya.
+- **Patch graduation 5/16 (31%)** — batas jujur sesi ini: penulis patch Blue hanya punya strategi untuk bentuk asli (`os.path.join` dua argumen, `path.join`, `pickle.loads`); untuk 11 bentuk baru ia melaporkan tidak ada strategi yang berlaku (mis. "no two-argument os.path.join(...) found in the claimed function", "no pickle.loads(...) call found", "no `const x = path.join(base, arg)` assignment found") sehingga tidak ada patch yang ditulis — bukan patch yang gagal menahan Red. Cakupan vonis melebar lebih cepat daripada cakupan patch; itu pekerjaan lanjutan nomor satu.
+- Kasus bersih (`clean-py`, `py-json-safe`, varian pasca-fix Superset, restricted Unpickler) tetap **tanpa klaim** di bawah jaring yang lebih lebar; tidak ada klaim spurious di seluruh korpus.
+
+## 3. Regresi + gerbang
+
+- Suite penuh hijau (lihat laporan U1 untuk hitungan finalnya) dan gerbang claim-proof clone-bersih (`env -i` + hanya langkah terdokumentasi: `setup_tools.sh` → tes → benchmark → ablasi) mereproduksi hitungan run resmi persis.

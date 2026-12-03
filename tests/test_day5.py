@@ -29,6 +29,13 @@ SINK_TOKENS = {
     "pickle-deserialization": "pickle.loads",
     "js-path-traversal": "path.join",
 }
+# A ground-truth entry may carry its own "sink_token" when the line
+# Stage-0 flags is not the class's canonical shape — e.g. a taint
+# rule reports the open() sink line rather than the construction
+# line, pickle.load (Superset CVE snapshot) instead of pickle.loads,
+# the Unpickler chain, pathlib construction, JS template literals.
+# The override is per-entry and explicit in the manifest, so the
+# check stays a real consistency check, not a rubber stamp.
 
 
 def _fake_result(claims, tournament=None):
@@ -87,7 +94,8 @@ class CorpusIntegrityTest(unittest.TestCase):
                 if entry.get("expected_outcome") == "missed-no-candidate":
                     self.assertNotIn("os.path.join(", line_text, case["case_id"])
                 else:
-                    self.assertIn(SINK_TOKENS[entry["vuln_class"]], line_text,
+                    token = entry.get("sink_token", SINK_TOKENS[entry["vuln_class"]])
+                    self.assertIn(token, line_text,
                                   f"{case['case_id']} line {entry['line']}")
 
     def test_manifest_json_is_canonical(self):
