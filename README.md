@@ -15,7 +15,13 @@ SentryMesh is an adversarial security-review pipeline for pull requests, built f
 
 ## Quickstart
 
-Requires Python 3.10+ (stdlib only) and Node.js 20+ for JS targets. Stage 0 uses the `osv-scanner`, `gitleaks` and `semgrep` binaries (vendored under `tools/` in our build environment). PoC execution uses Docker where the host kernel permits it, with an automatic, explicitly labelled **Prover-Lite** fallback (`bwrap` namespaces + `setrlimit` caps).
+Requires Python 3.10+ (stdlib only) and Node.js 20+ for JS targets. Stage 0 shells out to three external third-party scanner binaries — `osv-scanner`, `gitleaks` and `semgrep` — which are **not** SentryMesh code and are not committed to this repo (`tools/` is gitignored); SentryMesh's own code stays standard-library-only. Install the exact pinned versions used for the official benchmark run (gitleaks 8.30.1, osv-scanner 2.7.1, semgrep 1.187.0) into the locations the code expects (`tools/bin/…`, `tools/venv/bin/semgrep`) with the committed setup script — it downloads each upstream release and verifies its published SHA-256 checksum:
+
+```bash
+bash scripts/setup_tools.sh
+```
+
+PoC execution uses Docker where the host kernel permits it, with an automatic, explicitly labelled **Prover-Lite** fallback (`bwrap` namespaces + `setrlimit` caps).
 
 ```bash
 # One command, full pipeline over any local repo path or public git URL:
@@ -69,7 +75,9 @@ sentrymesh/
 └── benchmark.py        # Validation Benchmark harness + scoring definitions (Day 5)
 scripts/
 ├── sentrymesh.py       # CLI entry point
+├── setup_tools.sh      # installs the pinned Stage-0 scanner binaries into tools/
 ├── run_benchmark.py    # benchmark runner (Day-6 official run uses this)
+├── run_ablation.py     # no-Prover ablation runner (Day-6 ablation uses this)
 └── run_day1.py … run_day4.py   # the daily runners the pipeline grew from
 tests/
 ├── bench_cases/        # labelled benchmark corpus + manifest.json
@@ -79,6 +87,6 @@ tests/
 
 ## Third-party disclosure
 
-- **Deterministic scanners (Stage 0):** [`osv-scanner`](https://github.com/google/osv-scanner), [`gitleaks`](https://github.com/gitleaks/gitleaks), [`semgrep`](https://github.com/semgrep/semgrep) are open-source third-party tools invoked as candidate finders; SentryMesh does not claim authorship of them.
+- **Deterministic scanners (Stage 0):** [`osv-scanner`](https://github.com/google/osv-scanner), [`gitleaks`](https://github.com/gitleaks/gitleaks), [`semgrep`](https://github.com/semgrep/semgrep) are open-source third-party tools invoked as candidate finders; SentryMesh does not claim authorship of them. They are installed — never vendored into git — by `scripts/setup_tools.sh` at the pinned versions gitleaks 8.30.1 / osv-scanner 2.7.1 / semgrep 1.187.0, with SHA-256 verification against each project's official release checksums. Without them, Stage 0 reports each scanner as an explicit error in the run output (it does not silently pass); with them, the suite and benchmark below reproduce the recorded numbers.
 - **Sandbox runtimes:** [Docker](https://www.docker.com/) (`python:3.12-slim`, `node:20-slim`) on native hosts; [Bubblewrap `bwrap`](https://github.com/containers/bubblewrap) for Prover-Lite.
 - **Benchmark corpus:** original synthetic fixtures authored for this project (OWASP-Benchmark style), plus hand-written dev/e2e/trapped fixtures from Days 1–3. All secrets appearing in fixtures are fabricated for scanner true-positives and are labelled as such in place.

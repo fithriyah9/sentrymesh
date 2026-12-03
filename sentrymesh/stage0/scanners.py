@@ -91,6 +91,8 @@ def _run(cmd: list[str], ok_codes: tuple[int, ...], env: Optional[dict] = None) 
         return scan, "", ""
     except OSError as e:
         scan.error = f"could not execute {cmd[0]}: {e}"
+        if f"{os.sep}tools{os.sep}" in cmd[0]:
+            scan.error += " (Stage-0 tool not installed — run: bash scripts/setup_tools.sh)"
         scan.duration_s = time.monotonic() - started
         return scan, "", ""
     scan.duration_s = time.monotonic() - started
