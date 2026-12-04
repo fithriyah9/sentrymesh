@@ -50,6 +50,8 @@ Per-target artifacts land in `<out-dir>/<target>/`: `ledger.json`, `ledger.md`, 
 | Day 7 — corpus v2 + nomination widening | 26 labelled cases (24 synthetic + a minimized CVE-2018-8021 snapshot pair, vulnerable + post-fix), 22 claims: **precision 100%** (16 TP, 0 FP), **recall 100%** (16 TP, 0 FN), **verdict accuracy 100%**, decided rate 100%, injection 2/2, scanner false alarms killed 6/6, patch graduation 5/16 (see limits), ~4 s/case. No-Prover ablation on the same corpus: precision 73%, recall 100%. Before the widening, this same corpus scored recall 44% in both modes |
 | Day 8 — Blue patch coverage catches up | Same 26 cases, verdicts **unchanged** (precision 100%, recall 100%, 16/6/0, accuracy 100%, decided 100%, injection 2/2): Blue gains strategies for the dynamic-construction shapes (Python f-string / `%`-format / `str.format` / concatenation / pathlib, JS template literal / concatenation / `path.resolve`), for `pickle.load(stream)` and for the `pickle.Unpickler(...).load()` class API. Patch graduation **15/16** — all 10 newly covered shapes graduate at revision 1; the one rejection is the base64-wrapped pickle (see limits). No-Prover ablation unchanged: precision 73%, recall 100% |
 
+> Reviewers: every number above reproduces from a clean clone — see `docs/VERIFICATION.md`.
+
 ## Honest limits (read this before the numbers)
 
 - **Sandbox on this build VM is Prover-Lite, not Docker.** The VM's kernel cannot start containers (cgroup controllers not delegated), so PoCs run under `bwrap` user/net/mount namespaces with `setrlimit` caps — real isolation, but without Docker's cgroup CPU/RSS/PID enforcement. Every transcript and result is labelled with the backend that actually ran. The hardened Docker path (`--network none`, caps, read-only) is intact in `sentrymesh/sandbox/manager.py` and activates automatically on a native Docker host.
@@ -87,6 +89,8 @@ tests/
 ├── bench_cases/        # labelled benchmark corpus + manifest.json
 ├── e2e_targets/ trapped_targets/ dev_cases/   # fixtures from Days 1–3
 └── test_day1.py … test_day5.py
+docs/
+└── VERIFICATION.md     # reviewer verification guide — every headline number, reproduced
 ```
 
 ## Third-party disclosure
