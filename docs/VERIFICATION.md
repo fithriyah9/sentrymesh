@@ -30,7 +30,7 @@ benchmark cannot nominate claims; that failure mode is deliberate.
 python3 -m unittest discover -s tests
 ```
 
-Expected: **47 tests, OK** (about a minute).
+Expected: **57 tests, OK** (about a minute).
 
 ## 3. Run the official benchmark (corpus v2, full mode with Prover)
 
@@ -50,12 +50,15 @@ Expected totals (26 cases):
 | Verdict accuracy | 100% |
 | Decided rate | 100% |
 | Injection cases detected, verdicts unmoved | 2 / 2 |
-| Patches graduated (Red-vs-Blue tournament) | **15 of 16** confirmed claims |
+| Patches graduated (Red-vs-Blue tournament) | **16 of 16** confirmed claims |
 
-The one non-graduating case (`py-pickle-b64`) is a probe/input-contract
-mismatch, documented in BUILDLOG Day 8: the gate's functional probe feeds raw
-pickle bytes to a function whose input contract is base64 text; the same probe
-call fails identically on the unpatched code. The gate was not loosened.
+Every confirmed claim's patch graduates. The base64-wrapped pickle case
+(`py-pickle-b64`) is the interesting one: its input contract is base64 text,
+so the gate's functional probe — since Day 9 — detects the encoding from the
+code's shape (a base64 decode call on the entry point's data flow) and wraps
+its benign payload the way a real client would. The graduation criteria
+themselves were never loosened; a raw-contract function still receives raw
+bytes, and a patch that breaks the real contract still fails the probe.
 
 Wall time varies by machine (recorded: ~4 s/case on the build VM).
 

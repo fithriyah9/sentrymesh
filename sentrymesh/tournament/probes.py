@@ -7,7 +7,13 @@ Two probe families run against the *patched* tree, in the sandbox:
   benign input (read ``hello.txt`` from storage; restore a data-only
   pickle) and must return the benign result. ``hello.txt`` is the
   fixtures' benign file; a target without it fails the probe honestly
-  rather than being assumed fine.
+  rather than being assumed fine. The benign payload follows the entry
+  point's own input contract: when the entry's data flow decodes base64
+  before deserializing (the shape services use when blobs travel inside
+  JSON APIs), the payload is base64-wrapped first — detected from the
+  code's shape by :func:`input_encoding`, never from a case name. A
+  function whose contract is raw bytes still receives raw bytes, so a
+  patch that breaks the real contract still fails the probe.
 * **Repo test suite** — detected, and for Python ``unittest`` suites
   actually executed inside the sandbox against the patched tree. When
   a target has no runnable suite, the gate records
@@ -17,6 +23,7 @@ Two probe families run against the *patched* tree, in the sandbox:
 """
 from __future__ import annotations
 
+import ast
 import json
 import secrets
 import shutil
@@ -30,6 +37,7 @@ from sentrymesh.schemas import TESTS_DISCLOSED_NONE, Claim
 from sentrymesh.tournament.red import sink_entry
 
 _PY_FUNCTIONAL = r'''
+import base64
 import pickle
 CHECKS = []
 if VULN_CLASS in ("path-traversal",):
@@ -43,8 +51,11 @@ if VULN_CLASS in ("path-traversal",):
         CHECKS.append({"name": "benign-read", "ok": False,
                        "detail": "raised %s: %s" % (type(e).__name__, str(e)[:200])})
 elif VULN_CLASS == "pickle-deserialization":
+    payload = pickle.dumps({"user": "sm-probe"})
+    if ENCODING == "base64":
+        payload = base64.b64encode(payload).decode()
     try:
-        out = fn(pickle.dumps({"user": "sm-probe"}))
+        out = fn(payload)
         CHECKS.append({"name": "benign-restore", "ok": out == {"user": "sm-probe"},
                        "detail": "returned %r" % (out,)})
     except Exception as e:
@@ -99,14 +110,76 @@ print("SENTRYMESH_RESULT_" + os.environ.get("SM_RESULT_NONCE", "") + " " + json.
 '''
 
 
-def render_functional_poc(claim: Claim, entry: str) -> tuple[str, str]:
+# Attribute/name spellings of the standard base64 *decode* entry points.
+_B64_DECODE_NAMES = frozenset({
+    "b64decode", "urlsafe_b64decode", "standard_b64decode",
+    "a2b_base64", "decodebytes", "decodestring",
+})
+
+
+def _is_b64_decode_call(node: ast.Call) -> bool:
+    func = node.func
+    if isinstance(func, ast.Attribute) and func.attr in _B64_DECODE_NAMES:
+        return True
+    if isinstance(func, ast.Name) and func.id in _B64_DECODE_NAMES:
+        return True
+    # codecs.decode(data, "base64")-style spellings: a "base64" codec name
+    # among the positional arguments of a .decode(...) call.
+    if isinstance(func, ast.Attribute) and func.attr == "decode":
+        for arg in node.args:
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str) \
+                    and "base64" in arg.value:
+                return True
+    return False
+
+
+def input_encoding(source: str, entry: str) -> str:
+    """Return ``"base64"`` when ``entry``'s input contract is base64 text.
+
+    The detection is a code-shape analysis, not a case lookup: the entry
+    function's body — plus, one level down, any module-level helper it
+    calls — is scanned for a standard base64 *decode* call. If decoding
+    sits on the entry's data flow, callers must hand it base64 text, so
+    the functional probe wraps its benign payload the same way a real
+    client would. Anything else (including unparseable source) keeps the
+    historical ``"raw"`` contract, so the probe's strictness is unchanged
+    for every shape it already handled.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return "raw"
+    funcs = {node.name: node for node in tree.body
+             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    start = funcs.get(entry)
+    if start is None:
+        return "raw"
+    seen: set[str] = set()
+    queue = [start]
+    while queue:
+        fn_node = queue.pop()
+        for node in ast.walk(fn_node):
+            if isinstance(node, ast.Call):
+                if _is_b64_decode_call(node):
+                    return "base64"
+                callee = node.func
+                if isinstance(callee, ast.Name) and callee.id in funcs \
+                        and callee.id not in seen:
+                    seen.add(callee.id)
+                    queue.append(funcs[callee.id])
+    return "raw"
+
+
+def render_functional_poc(claim: Claim, entry: str, encoding: str = "raw") -> tuple[str, str]:
     if claim.vuln_class == "js-path-traversal":
         return "node", templates._fill(_JS_FUNCTIONAL, MODULE_REL=claim.file, FUNC=entry)
     body = templates._fill(templates._PY_PRELUDE + _PY_FUNCTIONAL,
                            MODULE_REL=claim.file, FUNC=entry)
-    # The prelude defines fn/call/emit; the probe body needs the class name.
-    body = body.replace('CHECKS = []',
-                        'VULN_CLASS = ' + json.dumps(claim.vuln_class) + '\nCHECKS = []', 1)
+    # The prelude defines fn/call/emit; the probe body needs the class name
+    # and the input encoding the entry point's contract was detected to use.
+    header = ('VULN_CLASS = ' + json.dumps(claim.vuln_class) + '\n'
+              'ENCODING = ' + json.dumps(encoding) + '\nCHECKS = []')
+    body = body.replace('CHECKS = []', header, 1)
     return "python", body
 
 
@@ -162,10 +235,12 @@ class GateProbes:
         src_path = target_dir / claim.file
         if not src_path.is_file():
             return None, f"claimed file {claim.file} missing from the tree under test"
-        entry = sink_entry(claim, src_path.read_text(errors="replace"))
+        src_text = src_path.read_text(errors="replace")
+        entry = sink_entry(claim, src_text)
         if entry is None:
             return None, "no callable entry point could be planned for the functional probe"
-        language, source = render_functional_poc(claim, entry)
+        encoding = input_encoding(src_text, entry)
+        language, source = render_functional_poc(claim, entry, encoding)
         parsed = self._run_poc(claim, "functional", language, source, target_dir)
         if parsed is None:
             return None, "functional probe did not run (sandbox budget exhausted)"
@@ -174,6 +249,8 @@ class GateProbes:
         checks = parsed.get("checks") or []
         detail = "; ".join(f"{c.get('name')}: {'ok' if c.get('ok') else 'FAILED'} "
                            f"({c.get('detail')})" for c in checks) or "no checks recorded"
+        if claim.vuln_class == "pickle-deserialization":
+            detail += f" [input encoding: {encoding}]"
         return bool(parsed.get("functional_ok")), detail
 
     def repo_tests(self, claim: Claim, target_dir: Path) -> str:
