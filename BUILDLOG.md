@@ -380,6 +380,31 @@ Strategi Blue baru di `sentrymesh/tournament/blue.py` untuk 10 dari 11 bentuk si
 
 ---
 
+# SentryMesh — BUILDLOG (Day 9, 2026-12-05: probe gerbang sadar-encoding — graduasi 16/16)
+
+## 1. Yang dibangun
+
+Perbaikan di **probe fungsional gerbang** (`sentrymesh/tournament/probes.py`) — bukan di gerbang, bukan di penulis patch:
+
+- **Deteksi encoding dari bentuk kode** (`input_encoding`, analisis AST): body fungsi entry point — plus satu tingkat ke bawah, helper selevel modul yang dipanggilnya — dipindai untuk panggilan *decode* base64 standar (`b64decode`, `urlsafe_b64decode`, `standard_b64decode`, `a2b_base64`, `decodebytes`, `decodestring`, termasuk ejaan `codecs.decode(x, "base64")`). Bila decode base64 berada di aliran data entry point, kontrak inputnya adalah teks base64 → probe membungkus payload jinaknya dengan base64 sebelum memanggil, persis seperti klien asli fungsi itu. Ini sejajar dengan revisi raw/base64 yang sudah lama dimiliki Prover; yang sebelumnya buta encoding hanya probe gerbang.
+- Deteksi murni bentuk kode: tanpa pengecualian nama kasus/fungsi, tanpa mengubah kriteria graduasi, tanpa mengubah ekspektasi tes lama. Fungsi berkontrak bytes mentah tetap menerima bytes mentah (termasuk panggilan `b64encode` tidak dihitung sebagai decode — ada tesnya), sumber tak ter-parse dan entry point tak ditemukan tetap `"raw"`.
+- Detail probe di ledger kini mencatat encoding yang terdeteksi (`[input encoding: base64]`) untuk klaim pickle.
+- **10 tes unit baru** (`tests/test_probes_encoding.py`) mengunci perilaku umumnya: decode langsung di entry, decode di helper yang dipanggil, decode di fungsi tak terkait (tetap raw), ejaan urlsafe/from-import/codecs, encode-bukan-decode, sumber rusak, dan rendering probe dengan encoding yang terdeteksi.
+
+## 2. Angka terukur (korpus v2 yang sama, 26 kasus, eksekusi fresh di clone perbaikan)
+
+- **Vonis TIDAK berubah:** 22 klaim, 16 confirmed / 6 refuted / 0 unresolved, TP/FP/FN 16/0/0, precision 100%, recall 100%, akurasi vonis 100%, decided 100%, injeksi 2/2.
+- **Ablasi TIDAK berubah:** 22 findings, TP/FP/FN 16/6/0, precision 73%, recall 100%.
+- **Graduasi patch 15/16 → 16/16 (100%).** Kasus `py-pickle-b64` kini graduate: patch Blue yang sama (sudah bertahan sejak Day 8) akhirnya dinilai oleh probe yang berbicara dalam kontrak input fungsi itu sendiri — `benign-restore` lulus, dan ledger kasus mencatat `patches_graduated: 1, patches_rejected: 0`.
+
+## 3. Regresi + gerbang
+
+- Setup tools bersih (gitleaks 8.30.1, osv-scanner 2.7.1, semgrep 1.187.0 — pin + SHA-256 skrip).
+- Suite penuh **57/57 OK** (47 lama + 10 baru).
+- Benchmark + ablasi fresh mereproduksi angka di atas persis; satu-satunya delta dari angka resmi sebelumnya adalah graduasi 15/16 → 16/16.
+
+---
+
 # SentryMesh — BUILDLOG (U3, 2026-12-19: recorded-LLM PoC writer selesai + terukur)
 
 ## 1. Yang dibangun
@@ -391,7 +416,7 @@ Kerja U3 yang terdampar sejak 5 Des diselesaikan malam ini: `sentrymesh/prover/l
 - Korpus ekstensi, mode deterministik: 5 klaim, **0 confirmed / 2 refuted / 3 unresolved, recall 0%** — kelima sink exploitable lolos, dua di antaranya refuted palsu (decode-after-check, async JS).
 - Korpus ekstensi, mode LLM (replay fixture): **5/5 confirmed, precision 100%, recall 100%, akurasi vonis 100%, decided 100%**. Vonis tetap lahir hanya dari observasi canary sandbox; fixture hanya mengusulkan teks PoC.
 - Graduasi patch korpus ekstensi **0/5** — Blue belum punya strategi untuk bentuk entry-point ini; celah dicatat, gerbang tidak dilonggarkan.
-- Suite penuh **63/63 OK** (180,9 dtk). Angka korpus resmi v2 tidak berubah oleh U3 (mode default deterministik byte-identik, dipin tes).
+- Suite penuh **63/63 OK** di tree U3 (180,9 dtk); setelah merge dengan Day 9/U5 dari remote, suite gabungan **73/73 OK** (diukur ulang malam yang sama). Angka korpus resmi v2 tidak berubah oleh U3 (mode default deterministik byte-identik, dipin tes).
 
 ## 3. Catatan jujur
 
