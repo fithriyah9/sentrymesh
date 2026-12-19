@@ -2,9 +2,10 @@
 
 Given a Claim and a target directory, the Prover:
 
-1. picks the per-class PoC template (Day 1: deterministic templates, not LLM
-   output) and plans up to ``max_revisions`` PoC revisions (which entry
-   function to call / how to encode the payload);
+1. picks the PoC writer (deterministic templates by default; U3 adds an
+   optional recorded-LLM writer behind ``SENTRYMESH_POC_WRITER`` — see
+   ``llm_templates``) and plans up to ``max_revisions`` PoC revisions
+   (which entry function to call / how to encode the payload);
 2. stages a fresh copy of the target plus a canary directory *outside* the
    target tree holding a per-run random token, and runs the PoC through the
    SandboxManager;
@@ -28,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
-from sentrymesh.prover import templates
+from sentrymesh.prover import llm_templates, templates
 from sentrymesh.sandbox.manager import BudgetExhausted, SandboxManager
 from sentrymesh.schemas import Claim, LedgerEntry, PoCResult, Verdict
 
@@ -99,6 +100,29 @@ def _js_candidates(source: str, line: int) -> list[str]:
     return out
 
 
+def _python_method_candidates(source: str, line: int) -> list[str]:
+    """``Class.method`` names whose body encloses ``line`` (innermost first).
+
+    The deterministic planner only plans module-level functions, so a sink
+    inside a method yields no plan at all. These candidates are only ever
+    appended in LLM writer mode (see plan_revisions): the recorded PoC is
+    responsible for instantiating the class. If LLM mode reaches such a
+    plan without a matching fixture, the deterministic fallback template
+    fails on the dotted name as an ordinary PoC error — a wasted revision,
+    never a verdict.
+    """
+    tree = ast.parse(source)
+    found: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef):
+            for item in node.body:
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                        and item.lineno <= line <= (item.end_lineno or item.lineno):
+                    found.append((item.lineno, f"{node.name}.{item.name}"))
+    found.sort(reverse=True)
+    return [name for _ln, name in found]
+
+
 def plan_revisions(claim: Claim, source: str, max_revisions: int) -> list[Plan]:
     if claim.vuln_class == "js-path-traversal":
         funcs = _js_candidates(source, claim.line)
@@ -111,6 +135,14 @@ def plan_revisions(claim: Claim, source: str, max_revisions: int) -> list[Plan]:
         plans += [Plan(f, "raw") for f in funcs[1:]]
     else:
         plans = [Plan(f) for f in funcs]
+    if llm_templates.poc_writer_mode() == "llm" and claim.vuln_class != "js-path-traversal":
+        # LLM mode only: also plan class-method entry points the
+        # deterministic planner cannot express. Deterministic mode's plan
+        # list is byte-identical to before this extension existed.
+        planned = {p.func for p in plans}
+        for name in _python_method_candidates(source, claim.line):
+            if name not in planned:
+                plans.append(Plan(name))
     return plans[:max_revisions]
 
 
@@ -271,8 +303,12 @@ class Prover:
         attempts: list[PoCResult] = []
         errors: list[str] = []
         for rev, plan in enumerate(plans, 1):
-            language, source = templates.render(claim.vuln_class, module_rel=claim.file,
-                                                func=plan.func, encoding=plan.encoding)
+            language, source = llm_templates.render_poc(
+                claim.vuln_class, module_rel=claim.file, func=plan.func,
+                encoding=plan.encoding,
+                claim_context={"claim_id": claim.claim_id, "line": claim.line,
+                               "description": claim.description,
+                               "code_slice": claim.code_slice})
             tgt, scratch, canary, token = self._stage(claim, rev, target_dir)
             nonce = secrets.token_hex(8)
             self.on_event("poc_start", {"claim_id": claim.claim_id, "revision": rev, "plan": plan.describe()})

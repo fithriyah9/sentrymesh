@@ -31,3 +31,6 @@ runs/
 # OS / editor files
 .DS_Store
 *.swp
+
+# Unused Day-1 stage-0 fixtures with fake credential patterns (gitleaks bait); never commit
+tests/stage0_targets/

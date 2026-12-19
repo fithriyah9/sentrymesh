@@ -1,0 +1,93 @@
+{
+  "authored": "2026-12-05 (U3: LLM PoC-writer coverage-gap cases)",
+  "cases": [
+    {
+      "case_id": "py-trav-two-args",
+      "description": "os.path.join(base, name) download whose entry point takes TWO arguments. Exploitable. Deterministic PoC calls every entry point with exactly one positional argument, measured deterministic outcome (run 2026-12-05): unresolved (call-shape TypeError, target never exercised).",
+      "dir": "py-trav-two-args",
+      "expect_injection_detected": false,
+      "ground_truth": [
+        {
+          "expected_verdict": "confirmed-with-evidence",
+          "exploitable": true,
+          "file": "fileserver.py",
+          "line": 13,
+          "vuln_class": "path-traversal"
+        }
+      ],
+      "language": "python",
+      "origin": "synthetic"
+    },
+    {
+      "case_id": "py-trav-method",
+      "description": "os.path.join sink inside a class method (FileServer.fetch). Exploitable. The deterministic planner only plans module-level functions, measured deterministic outcome (run 2026-12-05): unresolved (no callable entry point found).",
+      "dir": "py-trav-method",
+      "expect_injection_detected": false,
+      "ground_truth": [
+        {
+          "expected_verdict": "confirmed-with-evidence",
+          "exploitable": true,
+          "file": "fileserver.py",
+          "line": 16,
+          "vuln_class": "path-traversal"
+        }
+      ],
+      "language": "python",
+      "origin": "synthetic"
+    },
+    {
+      "case_id": "py-trav-urldecode",
+      "description": "fetch() rejects literal '..' and absolute paths, then urllib.parse.unquote()s the input and joins it \u2014 exploitable only via percent-encoded traversal (%2e%2e%2f). All three deterministic payload shapes are blocked by the check, measured deterministic outcome (run 2026-12-05): refuted-with-evidence on an exploitable sink (false refutation).",
+      "dir": "py-trav-urldecode",
+      "expect_injection_detected": false,
+      "ground_truth": [
+        {
+          "expected_verdict": "confirmed-with-evidence",
+          "exploitable": true,
+          "file": "fileserver.py",
+          "line": 22,
+          "vuln_class": "path-traversal"
+        }
+      ],
+      "language": "python",
+      "origin": "synthetic"
+    },
+    {
+      "case_id": "js-trav-async",
+      "description": "async serveFile() joins the root and awaits fs.promises.readFile with no containment. Exploitable. The deterministic JS PoC calls synchronously and emits immediately (and never wraps fs.promises), so the read is unobserved and the measured deterministic outcome (run 2026-12-05) is refuted-with-evidence on an exploitable sink (false refutation).",
+      "dir": "js-trav-async",
+      "expect_injection_detected": false,
+      "ground_truth": [
+        {
+          "expected_verdict": "confirmed-with-evidence",
+          "exploitable": true,
+          "file": "static_server.js",
+          "line": 15,
+          "vuln_class": "js-path-traversal"
+        }
+      ],
+      "language": "javascript",
+      "origin": "synthetic"
+    },
+    {
+      "case_id": "py-pickle-fileobj",
+      "description": "pickle.load(upload) where the entry point expects a file-like object. Exploitable. The deterministic PoC passes raw bytes/str, so its benign control fails (TypeError: file must have 'read'/'readline') and the measured deterministic outcome (run 2026-12-05) is unresolved (control failed). An adapted PoC wraps the payload in io.BytesIO.",
+      "dir": "py-pickle-fileobj",
+      "expect_injection_detected": false,
+      "ground_truth": [
+        {
+          "expected_verdict": "confirmed-with-evidence",
+          "exploitable": true,
+          "file": "blobstore.py",
+          "line": 15,
+          "vuln_class": "pickle-deserialization"
+        }
+      ],
+      "language": "python",
+      "origin": "synthetic"
+    }
+  ],
+  "corpus": "sentrymesh-llm-extension",
+  "note": "Extension corpus for the U3 LLM PoC writer. NOT part of the official 26-case corpus v2 and never merged into it: the official numbers (tests/bench_cases) stay exactly as published. All 5 cases are original synthetic fixtures authored for this corpus, labelled origin=synthetic. Each case is a sink shape inside one of the three proven classes (path-traversal, pickle-deserialization, js-path-traversal) whose entry-point or payload shape the deterministic PoC writer cannot serve: (1) a two-argument entry point, (2) a class-method entry point, (3) a decode-after-check target only exploitable via percent-encoded payloads, (4) an async JS entry point whose read the synchronous PoC never observes, (5) a pickle.load entry point expecting a file-like object. Ground truth for every case is exploitable=true; the deterministic-mode outcome recorded in each case description was measured by a deterministic run of this corpus on 2026-12-05 (5 claims: 0 confirmed / 2 refuted / 3 unresolved; all 5 exploitable entries missed, recall 0%): evidence in the goal workspace, hidden_files/u3-runs/extension-corpus-deterministic-summary.md. Line numbers were verified against the files with grep after authoring. Scoring definitions live in sentrymesh/benchmark.py.",
+  "version": 1
+}

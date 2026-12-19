@@ -30,7 +30,8 @@ benchmark cannot nominate claims; that failure mode is deliberate.
 python3 -m unittest discover -s tests
 ```
 
-Expected: **47 tests, OK** (about a minute).
+Expected: **63 tests, OK** (about three minutes; 47 pre-U3 tests plus 16
+recorded-LLM-writer contract tests).
 
 ## 3. Run the official benchmark (corpus v2, full mode with Prover)
 
@@ -70,7 +71,28 @@ precision **73%**, recall 100%. The 27-point precision gap is what the
 execution Prover buys: it kills all 6 scanner false alarms the ablation
 cannot.
 
-## 5. Look at the artifacts
+## 5. Run the U3 extension corpus in both PoC-writer modes
+
+Five labelled shapes the deterministic PoC writer cannot serve (two-argument
+entry point, class-method entry point, decode-after-check traversal, async
+JS handler, `pickle.load` of a file object) live in a **separate** extension
+corpus — never merged into the official 26-case numbers above:
+
+```bash
+python3 scripts/run_benchmark.py --corpus-dir tests/bench_cases_llm
+SENTRYMESH_POC_WRITER=llm python3 scripts/run_benchmark.py --corpus-dir tests/bench_cases_llm
+```
+
+Expected (measured 2026-12-19): deterministic mode 5 claims, **0 confirmed /
+2 refuted / 3 unresolved, recall 0%** — every exploitable sink missed, two of
+them falsely refuted. LLM mode replays the recorded fixtures in
+`sentrymesh/prover/llm_fixtures.json` (prompt, raw reply, model and timestamp
+per record; no network call) and confirms **5/5, precision 100%, recall
+100%**, verdicts still born only from sandbox canary observation. Patch
+graduation on this corpus is **0/5** — Blue has no strategy yet for these
+entry-point shapes; that gap is recorded, not hidden.
+
+## 6. Look at the artifacts
 
 Each run writes per-case ledgers (`ledger.json`, `ledger.md`, `ledger.html`),
 SARIF, and `pr-drafts/` for graduated patches into the run's out-dir. The

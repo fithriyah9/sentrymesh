@@ -377,3 +377,22 @@ Strategi Blue baru di `sentrymesh/tournament/blue.py` untuk 10 dari 11 bentuk si
 ## 3. Regresi + gerbang
 
 - Suite penuh 47/47 OK; gerbang claim-proof clone-bersih (`env -i` + hanya langkah terdokumentasi) mereproduksi hitungan run resmi persis (lihat laporan U1b).
+
+---
+
+# SentryMesh — BUILDLOG (U3, 2026-12-19: recorded-LLM PoC writer selesai + terukur)
+
+## 1. Yang dibangun
+
+Kerja U3 yang terdampar sejak 5 Des diselesaikan malam ini: `sentrymesh/prover/llm_templates.py` (penulis PoC LLM terekam di balik interface yang sama dengan template deterministik; mode via `SENTRYMESH_POC_WRITER`, default deterministik dan byte-identik), planner metode kelas khusus mode LLM di `prover.py`, korpus ekstensi 5 kasus `tests/bench_cases_llm/` (terpisah dari korpus resmi 26, tidak pernah digabung), 16 tes kontrak `tests/test_llm_templates.py`, dan fixture terekam `sentrymesh/prover/llm_fixtures.json` (5 record: prompt persis, balasan mentah, model, timestamp; penulis fixture = Muse Spark sesi Muse 2026-12-19 — jalur fallback, dicatat apa adanya di tiap record; tanpa panggilan jaringan saat replay).
+
+## 2. Angka terukur (run 2026-12-19, harness yang sama)
+
+- Korpus ekstensi, mode deterministik: 5 klaim, **0 confirmed / 2 refuted / 3 unresolved, recall 0%** — kelima sink exploitable lolos, dua di antaranya refuted palsu (decode-after-check, async JS).
+- Korpus ekstensi, mode LLM (replay fixture): **5/5 confirmed, precision 100%, recall 100%, akurasi vonis 100%, decided 100%**. Vonis tetap lahir hanya dari observasi canary sandbox; fixture hanya mengusulkan teks PoC.
+- Graduasi patch korpus ekstensi **0/5** — Blue belum punya strategi untuk bentuk entry-point ini; celah dicatat, gerbang tidak dilonggarkan.
+- Suite penuh **63/63 OK** (180,9 dtk). Angka korpus resmi v2 tidak berubah oleh U3 (mode default deterministik byte-identik, dipin tes).
+
+## 3. Catatan jujur
+
+Fixture mencakup tepat lima bentuk korpus ekstensi; generasi LLM live untuk target tak terlihat adalah pekerjaan lanjutan, bukan klaim terkirim. `tests/stage0_targets/` (fixture lama tak terpakai berisi pola kredensial palsu untuk gitleaks) sengaja TIDAK di-commit dan kini di-gitignore agar tidak ter-commit tak sengaja.
