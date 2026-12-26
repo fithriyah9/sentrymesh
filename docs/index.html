@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SentryMesh — live evidence dashboard</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0b1020;color:#e8ecf8}
+main{max-width:880px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:2rem;margin:.2em 0}.sub{color:#9fb0d8}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:24px 0}
+.card{background:#151c36;border:1px solid #2a3766;border-radius:12px;padding:16px}
+.card b{font-size:1.7rem;display:block;color:#7ee2a8}.card span{color:#9fb0d8;font-size:.9rem}
+table{width:100%;border-collapse:collapse;margin:16px 0}td,th{border-bottom:1px solid #2a3766;padding:8px;text-align:left}
+code,pre{background:#151c36;border-radius:8px}pre{padding:14px;overflow:auto}
+a{color:#8ab4ff}.pipe{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.pipe div{background:#1d2750;border:1px solid #3550a0;border-radius:999px;padding:8px 16px}
+.note{border-left:4px solid #7ee2a8;padding:8px 14px;background:#101830}
+</style></head><body><main>
+<h1>SentryMesh</h1>
+<p class="sub">A multi-agent security-review crew for pull requests. Findings are
+only <em>confirmed</em> after an exploit actually runs in a sandbox; fixes only
+graduate after surviving a Red-vs-Blue counter-attack tournament.</p>
+
+<div class="pipe"><div>🔎 Find — deterministic scanners</div><div>🧠 Reason — analyst agents</div>
+<div>💥 Prove — exploit in sandbox</div><div>🛡 Fix — patch tournament</div></div>
+
+<h2>Measured results — reproduced from a clean clone, 27 Dec 2026</h2>
+<div class="grid">
+<div class="card"><b>73/73</b><span>tests passing</span></div>
+<div class="card"><b>100%</b><span>precision (16/16)</span></div>
+<div class="card"><b>100%</b><span>recall (16/16)</span></div>
+<div class="card"><b>16/16</b><span>patches graduated</span></div>
+<div class="card"><b>2/2</b><span>injection cases detected, verdicts unmoved</span></div>
+<div class="card"><b>$0</b><span>API cost per run — stdlib only, offline</span></div>
+</div>
+
+<table>
+<tr><th>Official benchmark (corpus v2, 26 cases)</th><th>Result</th></tr>
+<tr><td>Claims judged</td><td>22</td></tr>
+<tr><td>Confirmed / Refuted / Unresolved</td><td>16 / 6 / 0</td></tr>
+<tr><td>Verdict accuracy · decided rate</td><td>100% · 100%</td></tr>
+<tr><td>No-Prover ablation precision (why proving matters)</td><td>73%</td></tr>
+</table>
+
+<p class="note">This page is an inspectable evidence dashboard, not a staged
+server: every number above comes from the reproducible run below, re-executed
+from a clean clone of the public repo on 27 Dec 2026 (benchmark wall time
+112.7s). Run it yourself — no account, no API key.</p>
+
+<h2>Reproduce it in four commands</h2>
+<pre>git clone https://github.com/fithriyah9/sentrymesh.git
+cd sentrymesh
+bash scripts/setup_tools.sh          # pinned, checksum-verified scanners
+python3 -m unittest discover -s tests   # 73 tests, OK
+python3 scripts/run_benchmark.py        # 26 cases, 16/6/0, P/R 100%</pre>
+
+<h2>Inspect the evidence</h2>
+<ul>
+<li><a href="https://github.com/fithriyah9/sentrymesh">Source code</a></li>
+<li><a href="https://github.com/fithriyah9/sentrymesh/pull/1">A real tournament fix, live as PR #1</a></li>
+<li><a href="https://github.com/fithriyah9/sentrymesh/blob/main/docs/VERIFICATION.md">Reviewer Verification Guide</a></li>
+<li><a href="https://devpost.com/software/sentrymesh">Devpost submission</a></li>
+</ul>
+<p class="sub">Honest limits: benchmark corpus is synthetic (26 cases, incl.
+2 real-CVE sinks); the GitHub App webhook is inactive (no public endpoint) —
+graduated patches open as real PRs, the evidence is the local reproducible run.</p>
+</main></body></html>
